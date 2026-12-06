@@ -68,7 +68,7 @@ Read the full [privacy statement](PRIVACY.md).
 
 Dictate checks GitHub for updates at launch and every 24 hours while it is running. It never installs or restarts without your action: when an update is available, choose it from the activity bar or Settings; after the installer is downloaded and verified, choose the orange **Restart Dictate** action.
 
-Every release has notes in [CHANGELOG.md](CHANGELOG.md). **v1.5.4-beta1** refines the Windows Settings appearance and removes the legacy interface picker.
+Every release has notes in [CHANGELOG.md](CHANGELOG.md). [**v1.6.0-beta1**](https://github.com/PLEXFX/dictate/releases/tag/v1.6.0-beta1) puts the Windows app and speech engine in one process, removes the legacy interface picker, and keeps the activity bar on the display where you start dictating.
 
 ## Run from source
 

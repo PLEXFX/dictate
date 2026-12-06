@@ -20,7 +20,7 @@
                 <TextBlock Text="Stays on this PC" Style="{StaticResource SectionStyle}" />
                 <local:SettingsGroup>
                     <local:SettingsRow Title="Microphone"
-                                       Description="Opens only while you hold the talk key. Audio is transcribed in memory and never saved to disk." />
+                                       Description="Opens during hold-to-talk, tap-to-lock recording, or when you choose Test microphone. Audio stays in memory and is never saved to disk." />
                     <local:SettingsRow Title="Transcription"
                                        Description="Processed locally by faster-whisper. No audio or text is uploaded to any service." />
                     <local:SettingsRow Title="Last dictation"

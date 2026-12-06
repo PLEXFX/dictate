@@ -2,7 +2,10 @@
 
 Dictate is designed for local speech-to-text.
 
-- Audio is captured only while the configured hold-to-talk key is held.
+- The microphone opens while you hold the talk key. If tap-to-lock is enabled,
+  it stays open until you stop or cancel the locked recording, or it times out.
+  Choosing **Test microphone** opens the microphone briefly to show the input
+  level; the test does not transcribe or save audio.
 - Audio and dictated text are processed on the device and are not sent to a
   transcription service by Dictate.
 - Dictate does not keep a transcript or save voice recordings.

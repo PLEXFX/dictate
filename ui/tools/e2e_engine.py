@@ -17,7 +17,7 @@ import os
 import sys
 from pathlib import Path
 
-PROJECT = r"C:\Users\trach\OneDrive\Documents\Coding Projects\01_Active\dictate"
+PROJECT = Path(__file__).resolve().parents[2]
 base = Path(sys.argv[1])
 os.environ["APPDATA"] = str(base)  # before any project import: config.CONFIG_DIR reads it
 os.environ["DICTATE_WINUI"] = "1"
@@ -26,7 +26,7 @@ os.environ["DICTATEUI_HOME"] = str(base / "ui")
 os.environ["DICTATEUI_DEBUG"] = "1"
 if len(sys.argv) > 2 and sys.argv[2]:
     os.environ["DICTATE_UI_EXE"] = sys.argv[2]
-sys.path.insert(0, PROJECT)
+sys.path.insert(0, str(PROJECT))
 os.chdir(PROJECT)
 
 cfg = base / "dictate"

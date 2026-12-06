@@ -988,7 +988,7 @@ class App:
     def _on_gpu_status(self, downloading: bool, progress: float | None) -> None:
         """A background GPU-runtime download reported progress.
 
-        Shown on the bar itself (Thomas's own ask) via the same loading
+        Shown on the bar itself via the same loading
         sweep/fill the model-loading flow already uses, labeled so it never
         reads as a stuck dictation -- a real dictation always wins, same
         guard `_on_engine_state` already uses for its own LOADING branch.
@@ -1514,7 +1514,7 @@ class App:
 
     def _on_update_status_changed(self) -> None:
         """Live update-check/download/install status, mirrored onto the bar
-        (Thomas's own ask) as the same loading sweep/fill everything else
+        as the same loading sweep/fill everything else
         uses. Only ever shows the *busy* states here -- CHECKING/
         DOWNLOADING/INSTALLING. Every terminal state already has its own
         dedicated callback that shows the right toast (_on_update_current,

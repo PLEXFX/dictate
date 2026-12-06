@@ -1341,7 +1341,7 @@ class PttWarmStartTests(unittest.TestCase):
         )
 
     def test_update_available_no_longer_notifies_on_the_bar(self):
-        """Thomas asked for this nudge gone -- Settings' adaptive rail and
+        """No separate nudge: Settings' adaptive rail and
         Updates page already surface AVAILABLE durably (see
         settings_window.refresh_status), so this handler must not touch the
         bar/tray notification path at all."""
@@ -1356,7 +1356,7 @@ class PttWarmStartTests(unittest.TestCase):
 
     def test_tray_tooltip_survives_transfer_errors_and_clears_when_current(self):
         """The tray icon itself must never change -- only the tooltip names
-        a known update. Thomas asked for the tray icon to just be the
+        a known update. Keep the tray icon as the
         normal, unbadged icon at all times, matching every other app's tray
         icon instead of growing a dot of its own."""
         app, main = self._app()
@@ -2749,7 +2749,7 @@ class UiTests(unittest.TestCase):
         window.close()
 
     def test_device_and_model_are_two_plain_choices_not_one_combined_list(self):
-        """Thomas asked for a plain Processing (CPU/GPU) choice and a plain
+        """Keep a plain Processing (CPU/GPU) choice and a plain
         Model choice instead of one combined "Speed & accuracy" list of
         curated presets -- this is the shape that request produces."""
         import engine

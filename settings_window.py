@@ -1196,7 +1196,7 @@ def _populate_privacy_content(col: QVBoxLayout) -> None:
         _settings_group(
             _text_row(
                 "Microphone",
-                "Opens only while you hold the talk key. Audio is "
+                "Opens during hold-to-talk or tap-to-lock recording. Audio is "
                 "transcribed in memory and never saved to disk.",
             ),
             _text_row(
@@ -1607,7 +1607,7 @@ class FirstRunDialog(QDialog):
         col.addWidget(
             _info_card(
                 "Private by design",
-                "Audio is captured only while the talk key is held and transcription "
+                "Audio is captured during hold-to-talk or tap-to-lock recording, and transcription "
                 "runs on this PC. Dictate does not save recordings or upload your words.",
             )
         )

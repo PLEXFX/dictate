@@ -313,7 +313,7 @@ class SplashWindow(QWidget):
         self.setWindowTitle(APP_NAME)
         if ICON_PATH.exists():
             self.setWindowIcon(QIcon(str(ICON_PATH)))
-        self.setFixedSize(320, 118)
+        self.setFixedSize(388, 136)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -334,13 +334,18 @@ class SplashWindow(QWidget):
 
         col = QVBoxLayout()
         col.setSpacing(8)
-        self._title = QLabel("Updating Dictate…")
+        self._title = QLabel("Installing Dictate update")
         self._title.setStyleSheet(_text_style(dark))
         self._title.setWordWrap(True)
         col.addWidget(self._title)
+        self._detail = QLabel("Keep this window open. Dictate will reopen when the update is ready.")
+        self._detail.setStyleSheet("font: 12px 'Segoe UI'; color: " + ("#D5D5D5;" if dark else "#4B4B4B;"))
+        self._detail.setWordWrap(True)
+        col.addWidget(self._detail)
         self._progress = QProgressBar()
         self._progress.setObjectName("nativeProgress")
         self._progress.setTextVisible(False)
+        self._progress.setAccessibleName("Dictate update progress")
         self._progress.setRange(0, 0)
         self._progress.setStyleSheet(_progress_style(dark))
         col.addWidget(self._progress)
@@ -398,7 +403,8 @@ class SplashWindow(QWidget):
                 print(f"[dictate-updater] installer exited with code {code}")
                 if code == 0:
                     self._success_at = time.monotonic()
-                    self._title.setText("Starting the updated Dictate…")
+                    self._title.setText("Starting Dictate")
+                    self._detail.setText("The update is installed. Waiting for Dictate to open.")
 
         elapsed = time.monotonic() - self._start
         success_elapsed = (
@@ -434,7 +440,8 @@ class SplashWindow(QWidget):
         print("[dictate-updater] installer reported failure -- relaunching Dictate")
         if self._taskbar is not None:
             self._taskbar.error()
-        self._title.setText("Update failed — reopening Dictate")
+        self._title.setText("Could not finish the update")
+        self._detail.setText("Dictate will try to reopen the previous version.")
         if self._app_dir is None:
             print("[dictate-updater] no app directory known -- cannot relaunch Dictate")
         else:

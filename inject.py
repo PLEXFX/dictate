@@ -232,9 +232,17 @@ class ClipboardUnavailable(RuntimeError):
     """
 
 
+preview_verify_target = None
+
+
+def _verify_preview_target() -> None:
+    if preview_verify_target is not None and not preview_verify_target():
+        raise RuntimeError("The original text field is no longer focused.")
+
 def send(text: str, mode: str = "paste") -> None:
     if not text:
         return
+    _verify_preview_target()
     if mode == "type":
         _controller.type(text)
         return
@@ -244,6 +252,7 @@ def send(text: str, mode: str = "paste") -> None:
         raise ClipboardUnavailable("Couldn't safely preserve the clipboard")
     try:
         time.sleep(CLIPBOARD_SETTLE)
+        _verify_preview_target()
         with _controller.pressed(keyboard.Key.ctrl):
             _controller.press("v")
             _controller.release("v")

@@ -273,7 +273,7 @@ class LineBuffer:
 
 # --- the pipe, on Qt's event loop ---
 
-def make_pipe_server(bridge: UiBridge, parent=None):
+def make_pipe_server(bridge: UiBridge, parent=None, *, name=None):
     """Create the QLocalServer wrapper. Imported lazily so the logic above has no Qt dependency."""
     from PySide6.QtCore import QObject, QTimer, Signal
     from PySide6.QtNetwork import QLocalServer
@@ -284,7 +284,7 @@ def make_pipe_server(bridge: UiBridge, parent=None):
 
         def __init__(self) -> None:
             super().__init__(parent)
-            self.name = "dictate-ui-" + secrets.token_hex(8)
+            self.name = name or ("dictate-ui-" + secrets.token_hex(8))
             self._server = QLocalServer(self)
             self._server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
             self._server.newConnection.connect(self._on_connection)
@@ -295,7 +295,8 @@ def make_pipe_server(bridge: UiBridge, parent=None):
             self._timer.timeout.connect(self._on_tick)
 
         def start(self) -> bool:
-            QLocalServer.removeServer(self.name)
+            if name is None:
+                QLocalServer.removeServer(self.name)
             return self._server.listen(self.name)
 
         @property
@@ -402,20 +403,9 @@ def launch_ui(pipe_name: str) -> Optional[subprocess.Popen]:
         return None
 
 
-# The built-in interface stays available as a saved preference and as a fallback.
-WINUI_BY_DEFAULT = True
-
-
-def winui_requested(argv: Optional[list[str]] = None, interface: str = "new") -> bool:
-    """Whether to use the WinUI program for the activity bar, the tray icon and Settings.
-
-    ``--winui`` on the command line (the Start Menu's "new interface" shortcut) or DICTATE_WINUI=1 asks for it;
-    ``--builtin-ui`` or DICTATE_WINUI=0 refuses it; with neither, the saved choice decides.
-    """
+# The built-in interface is recovery-only, not a saved user option.
+def winui_requested(argv: Optional[list[str]] = None) -> bool:
+    """Use WinUI by default; keep the explicit internal recovery override."""
     args = sys.argv[1:] if argv is None else argv
     env = os.environ.get("DICTATE_WINUI", "").strip()
-    if "--builtin-ui" in args or env == "0":
-        return False
-    if "--winui" in args or env == "1":
-        return True
-    return interface == "new"
+    return "--builtin-ui" not in args and env != "0"

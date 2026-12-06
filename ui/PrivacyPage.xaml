@@ -11,7 +11,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MaxWidth="900" />
             </Grid.ColumnDefinitions>
-            <StackPanel Margin="36,24,36,36" Spacing="8">
+            <StackPanel Margin="32,24,32,32" Spacing="8">
 
                 <TextBlock Text="Your voice stays on this PC" Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Text="Dictate runs locally with no account and no cloud transcription. Below is exactly what it accesses and the few things that leave this PC."

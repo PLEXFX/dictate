@@ -9,7 +9,7 @@
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" MaxWidth="900" />
         </Grid.ColumnDefinitions>
-        <Grid Margin="36,16,36,28" RowSpacing="8">
+        <Grid Margin="32,16,32,28" RowSpacing="8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />

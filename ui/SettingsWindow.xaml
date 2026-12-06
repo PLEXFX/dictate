@@ -20,7 +20,7 @@
         </Grid>
 
         <NavigationView x:Name="Nav" Grid.Row="1"
-                        PaneDisplayMode="Left" OpenPaneLength="208"
+                        PaneDisplayMode="Left" OpenPaneLength="200"
                         IsPaneToggleButtonVisible="False" IsBackButtonVisible="Collapsed"
                         IsSettingsVisible="False" AlwaysShowHeader="False"
                         SelectionChanged="OnNavSelectionChanged" ItemInvoked="OnNavItemInvoked">
@@ -94,7 +94,7 @@
                 </StackPanel>
             </NavigationView.PaneFooter>
 
-            <Frame x:Name="ContentFrame" />
+            <Frame x:Name="ContentFrame" Background="{ThemeResource LayerFillColorDefaultBrush}" />
         </NavigationView>
     </Grid>
 </Window>

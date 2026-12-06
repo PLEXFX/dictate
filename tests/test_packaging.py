@@ -40,24 +40,26 @@ class VersionTests(unittest.TestCase):
 
 
 class InstallerShipsTheProgramTests(unittest.TestCase):
-    def test_the_program_is_installed_beside_the_app_without_debug_symbols(self):
+    def test_only_the_standalone_payload_is_installed_as_the_app(self):
         files = section("Files")
-        line = next(l for l in files.splitlines() if "{#UiSourceDir}" in l and not l.lstrip().startswith(";"))
-        self.assertIn('DestDir: "{app}\\ui"', line)
-        self.assertIn('Excludes: "*.pdb"', line)
+        line = next(l for l in files.splitlines() if "{#SourceDir}" in l and not l.lstrip().startswith(";"))
+        self.assertIn(r'DestDir: "{app}"', line)
+        self.assertIn('Excludes: "*.pdb,', line)
         self.assertIn("recursesubdirs", line)
+        self.assertNotIn("{#UiSourceDir}", files)
+        self.assertIn('installed_host.py', ISS)
+        self.assertIn('python312.dll', ISS)
 
     def test_an_upgrade_replaces_the_program_as_a_unit_and_uninstall_removes_it(self):
         for name in ("InstallDelete", "UninstallDelete"):
             self.assertRegex(section(name), r'Type: filesandordirs; Name: "\{app\}\\ui"', name)
 
-    def test_the_new_interface_has_its_own_shortcut_and_the_normal_one_is_unchanged(self):
+    def test_normal_shortcut_remains_and_upgrade_removes_the_redundant_beta_shortcut(self):
         icons = section("Icons")
         normal = next(l for l in icons.splitlines() if l.startswith('Name: "{group}\\Dictate"'))
-        new = next(l for l in icons.splitlines() if "new interface" in l and not l.startswith(";"))
         self.assertNotIn("Parameters", normal)
-        self.assertIn('Parameters: "--winui"', new)
-        self.assertIn("{app}\\{#MyAppExeName}", new)
+        self.assertNotIn("new interface", icons)
+        self.assertIn(r'Type: files; Name: "{group}\Dictate (new interface, beta).lnk"', section("InstallDelete"))
 
     def test_post_install_launches_are_skipped_only_for_a_test_build(self):
         run = section("Run")
@@ -69,11 +71,15 @@ class InstallerShipsTheProgramTests(unittest.TestCase):
         self.assertLess(start, end)
 
     def test_a_test_build_can_redirect_every_input_and_the_app_id(self):
-        for macro in ("SourceDir", "UpdaterSourceDir", "UiSourceDir", "MyAppId"):
+        for macro in ("SourceDir", "UpdaterSourceDir", "MyAppId"):
             self.assertRegex(ISS, rf"#ifndef {macro}\n#define {macro} ", macro)
         self.assertIn("AppId={#MyAppId}", ISS)
         # the default id is still the real one, so upgrades keep finding the existing install
         self.assertIn("65B8AB9F-FF1B-4148-8ED5-76F30681FD64", ISS)
+
+    def test_review_marker_only_ships_with_the_isolated_installer(self):
+        self.assertRegex(section("Files"), r'#ifdef TestRoot\nSource: "Dictate-isolated-test.marker"[^\n]*\n#endif')
+        self.assertIn("This verification installer can only use its isolated folder.", ISS)
 
     def test_the_stage_script_and_the_tray_icon_files_exist(self):
         self.assertTrue((ROOT / "ui" / "Publish.bat").is_file())
@@ -112,11 +118,11 @@ class WhichInterfaceTests(unittest.TestCase):
     def tearDown(self):
         self._env.stop()
 
-    def test_new_interface_is_default_and_saved_choice_is_respected(self):
+    def test_native_interface_is_default(self):
         self.assertTrue(ui_bridge.winui_requested([]))
         self.assertTrue(ui_bridge.winui_requested(["--updated"]))
-        self.assertFalse(ui_bridge.winui_requested([], interface="old"))
-        self.assertTrue(ui_bridge.winui_requested([], interface="new"))
+
+
 
     def test_the_shortcut_flag_and_the_environment_ask_for_the_new_one(self):
         self.assertTrue(ui_bridge.winui_requested(["--winui"]))
@@ -128,13 +134,6 @@ class WhichInterfaceTests(unittest.TestCase):
         self.assertFalse(ui_bridge.winui_requested(["--winui", "--builtin-ui"]))
         os.environ["DICTATE_WINUI"] = "0"
         self.assertFalse(ui_bridge.winui_requested(["--winui"]))
-
-    def test_once_it_is_the_default_the_opt_outs_still_work(self):
-        with patch.object(ui_bridge, "WINUI_BY_DEFAULT", True):
-            self.assertTrue(ui_bridge.winui_requested([]))
-            self.assertFalse(ui_bridge.winui_requested(["--builtin-ui"]))
-            os.environ["DICTATE_WINUI"] = "0"
-            self.assertFalse(ui_bridge.winui_requested([]))
 
     def test_it_reads_the_real_command_line_when_given_none(self):
         with patch.object(sys, "argv", ["dictate.exe", "--winui"]):

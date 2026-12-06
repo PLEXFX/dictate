@@ -518,27 +518,28 @@ class WinuiLaunchTests(unittest.TestCase):
 
 
 class FindUiTests(unittest.TestCase):
-    def test_interface_setting_defaults_and_rejects_invalid_values(self):
-        self.assertEqual(config.Settings().interface, "new")
-        self.assertEqual(config.Settings(interface="old").clamped().interface, "old")
-        self.assertEqual(config.Settings(interface="invalid").clamped().interface, "new")
+    def test_legacy_interface_preference_is_ignored_and_removed_on_save(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
 
-    def test_restart_starts_successor_without_interface_overrides(self):
-        import main
-        import sys
-        from unittest.mock import Mock, patch
-        app = main.App.__new__(main.App)
-        app._quit = Mock()
-        with patch.object(sys, "argv", ["main.py", "--winui"]), \
-             patch.dict(os.environ, {"DICTATE_WINUI": "1"}), \
-             patch.object(main.subprocess, "Popen") as launch:
-            app._restart_for_interface()
-        command = launch.call_args.args[0]
-        self.assertNotIn("--winui", command)
-        self.assertIn("--restart-parent", command)
-        self.assertNotIn("DICTATE_WINUI", launch.call_args.kwargs["env"])
-        self.assertEqual(launch.call_args.kwargs["env"]["PYINSTALLER_RESET_ENVIRONMENT"], "1")
-        app._quit.assert_called_once()
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "settings.json"
+            path.write_text(json.dumps({
+                "interface": "old",
+                "ptt_key": "ctrl+shift+f12",
+                "theme_mode": "dark",
+                "auto_update_enabled": False,
+            }), encoding="utf-8")
+            with patch.object(config, "CONFIG_DIR", path.parent), patch.object(config, "CONFIG_PATH", path):
+                settings = config.load()
+                self.assertFalse(hasattr(settings, "interface"))
+                self.assertEqual(settings.ptt_key, "ctrl+shift+f12")
+                self.assertEqual(settings.theme_mode, "dark")
+                self.assertFalse(settings.auto_update_enabled)
+                config.save(settings)
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            self.assertNotIn("interface", raw)
+            self.assertEqual(raw["ptt_key"], "ctrl+shift+f12")
 
     def test_the_override_wins_and_a_missing_file_is_none(self):
         old = os.environ.get("DICTATE_UI_EXE")
@@ -557,7 +558,6 @@ class FindUiTests(unittest.TestCase):
         old = os.environ.pop("DICTATE_WINUI", None)
         try:
             self.assertTrue(ui_bridge.winui_requested())
-            self.assertFalse(ui_bridge.winui_requested([], interface="old"))
             os.environ["DICTATE_WINUI"] = "1"
             self.assertTrue(ui_bridge.winui_requested())
             os.environ["DICTATE_WINUI"] = "0"

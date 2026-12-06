@@ -12,7 +12,7 @@ public sealed partial class UpdatesPage : Page
     {
         InitializeComponent();
         AutoToggle.IsOn = App.Link.Settings.AutoUpdateEnabled;
-        NotesRow.Description = $"Read the changes included with Dictate {App.Link.Version}.";
+        InstallPolicy.Description = App.FullReview ? "This test build checks for updates but never installs them." : "Downloads only when you choose. Restart to install."; NotesRow.Description = $"Read the changes included with Dictate {App.Link.Version}.";
         _loading = false;
         Loaded += (_, _) =>
         {
@@ -41,7 +41,7 @@ public sealed partial class UpdatesPage : Page
         bool autoOn = AutoToggle.IsOn;
         bool busy = st.Update is UpdateState.Checking or UpdateState.Downloading or UpdateState.Verifying or UpdateState.Installing;
         bool actionable = st.Update is UpdateState.Available or UpdateState.ReadyToRestart;
-        UpdateButton.IsEnabled = actionable || (autoOn && !busy);
+        UpdateButton.IsEnabled = App.FullReview && actionable ? false : actionable || (autoOn && !busy);
 
         StatusRow.Title = st.Update switch
         {
@@ -53,12 +53,12 @@ public sealed partial class UpdatesPage : Page
             UpdateState.Verifying => "Verifying update",
             UpdateState.Installing => "Restarting Dictate",
             UpdateState.Error => "Update needs attention",
-            _ => autoOn ? "You're up to date" : "Updates paused",
+            _ => !autoOn ? "Automatic checks off" : st.LastChecked.HasValue ? "No update available" : "Not checked yet",
         };
 
         UpdateButton.Content = st.Update switch
         {
-            UpdateState.Available => "Download update",
+            UpdateState.Available => App.FullReview ? "Preview only" : "Download update",
             UpdateState.ReadyToRestart => "Restart Dictate",
             UpdateState.Verifying => "Verifying…",
             UpdateState.Installing => "Restarting…",
@@ -77,7 +77,7 @@ public sealed partial class UpdatesPage : Page
             UpdateState.Verifying => "Checking the installer before restart.",
             UpdateState.Installing => "Dictate is closing to install the update.",
             UpdateState.Error => st.UpdateDetail.Length > 0 ? st.UpdateDetail : "The update could not be completed.",
-            _ => autoOn ? "Dictate is running the latest version found in this session." : "Turned off. Dictate won't check GitHub for new releases.",
+            _ => !autoOn ? "Dictate won't check GitHub automatically." : st.LastChecked.HasValue ? "The last check did not find a newer release." : "Dictate checks GitHub for new releases.",
         };
 
         UpdateBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
@@ -88,7 +88,12 @@ public sealed partial class UpdatesPage : Page
             if (known) UpdateBar.Value = st.UpdateProgress.Value * 100;
         }
 
-        MetaText.Text = $"Version {App.Link.Version} · {LastChecked(st)}";
+        if (App.FullReview && actionable)
+            StatusRow.Description = st.UpdateDetail.Length > 0
+                ? $"{st.UpdateDetail}. Installation is disabled in this test build."
+                : "Installation is disabled in this test build.";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(UpdateButton, (string)UpdateButton.Content);
+        MetaText.Text =$"Version {App.Link.Version} · {LastChecked(st)}";
         ApplyIcon(st, autoOn);
     }
 

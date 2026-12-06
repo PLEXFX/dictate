@@ -164,7 +164,7 @@ class Settings:
     sound_cues: bool = True       # short tones when the mic opens and closes
     # Turn other apps down while recording, so speakers don't bleed into the
     # mic. Off by default: changing other apps' volume should never surprise.
-    duck_other_audio: bool = False
+    duck_other_audio: bool = True
 
     # --- updates ---
     auto_update_enabled: bool = True  # periodically check GitHub for a new release
@@ -179,7 +179,6 @@ class Settings:
 
     # --- appearance ---
     theme_mode: str = "system"  # system | light | dark
-    interface: str = "new"  # new | old
     always_visible: bool = False  # keep the bar on screen even when idle
     bar_width: int = 200          # visible activity-bar width in logical pixels
     bar_margin: int = 8           # gap in px between the bar and the taskbar
@@ -224,7 +223,6 @@ class Settings:
         out.theme_mode = _as_choice(
             out.theme_mode, {"system", "light", "dark"}, fallback.theme_mode
         )
-        out.interface = _as_choice(out.interface, {"new", "old"}, fallback.interface)
         out.onboarding_complete = bool(out.onboarding_complete)
         out.sleep_after_minutes = min(
             max(_as_float(out.sleep_after_minutes, fallback.sleep_after_minutes), 0.5),
@@ -252,6 +250,7 @@ def load() -> Settings:
         return Settings()
     if not isinstance(raw, dict):
         return Settings()
+    # Ignore obsolete keys such as the old interface preference.
     known = {f for f in Settings.__dataclass_fields__}
     return Settings(**{k: v for k, v in raw.items() if k in known}).clamped()
 

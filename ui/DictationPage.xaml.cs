@@ -10,7 +10,7 @@ public sealed partial class DictationPage : Page
 
     private bool _loading = true;
     private bool _advanced;
-    private bool _micsLoaded;
+    private bool _micsLoaded, _micsLoading; private CancellationTokenSource _micCheck;
 
     public DictationPage()
     {
@@ -23,11 +23,11 @@ public sealed partial class DictationPage : Page
         {
             App.Link.StatusChanged -= ApplyStatus; App.Link.StatusChanged += ApplyStatus;
             App.Link.SettingsChanged -= Load; App.Link.SettingsChanged += Load; // the engine refused or changed part of a save
-            ApplyStatus();
+            TestMicButton.Visibility = App.NativeHost ? Visibility.Visible : Visibility.Collapsed; ApplyStatus();
         };
-        Unloaded += (_, _) => { App.Link.StatusChanged -= ApplyStatus; App.Link.SettingsChanged -= Load; };
-        ApplyStatus();
-        _ = LoadMicrophonesAsync();
+        Unloaded += (_, _) => { App.Link.StatusChanged -= ApplyStatus; App.Link.SettingsChanged -= Load; _micCheck?.Cancel(); };
+        TestMicButton.Visibility = App.NativeHost ? Visibility.Visible : Visibility.Collapsed; ApplyStatus();
+        MicBox.ItemsSource = new[] { new InputDevice(S.InputDevice ?? "", string.IsNullOrEmpty(S.InputDevice) ? "Windows default" : "Current microphone") }; MicBox.SelectedIndex = 0;
     }
 
     private static Settings S => App.Link.Settings;
@@ -38,7 +38,7 @@ public sealed partial class DictationPage : Page
         _loading = true;
         WordsButton.Content = S.Vocabulary.Count == 0 ? "Edit words" : $"Edit words ({S.Vocabulary.Count})";
         _loading = false;
-        ApplyStatus();
+        TestMicButton.Visibility = App.NativeHost ? Visibility.Visible : Visibility.Collapsed; ApplyStatus();
     }
 
     private void FillChoices()
@@ -80,7 +80,16 @@ public sealed partial class DictationPage : Page
 
     private async Task LoadMicrophonesAsync()
     {
-        var devices = await App.Link.GetInputDevicesAsync();
+        _micsLoading = true;
+        IReadOnlyList<InputDevice> devices;
+        try { devices = await App.Link.GetInputDevicesAsync(); }
+        catch (Exception ex)
+        {
+            MicTestStatus.Visibility = Visibility.Visible;
+            MicTestStatus.Text = "Couldn’t load microphones. " + ex.Message;
+            return;
+        }
+        finally { _micsLoading = false; }
         var items = new List<InputDevice> { new("", "Windows default") };
         items.AddRange(devices);
         if (!string.IsNullOrEmpty(S.InputDevice) && items.All(d => d.Key != S.InputDevice))
@@ -167,6 +176,46 @@ public sealed partial class DictationPage : Page
     }
 
     // --- changes the person makes ---
+
+    private async void OnMicOpened(object sender, object args)
+    {
+        if (!_micsLoaded && !_micsLoading) await LoadMicrophonesAsync();
+    }
+
+    private async void OnTestMicrophone(object sender, RoutedEventArgs args)
+    {
+        if (App.Link is not PipeLink link || !App.NativeHost || _micCheck != null) return;
+        var check = new CancellationTokenSource();
+        _micCheck = check;
+        MicTestStatus.Visibility = Visibility.Visible;
+        MicTestStatus.Text = "Speak for a moment. No audio is saved.";
+        MicTestLevel.Visibility = Visibility.Visible;
+        MicTestLevel.Value = 0;
+        TestMicButton.IsEnabled = false;
+        MicBox.IsEnabled = false;
+        try
+        {
+            double peak = await link.TestMicrophoneAsync((MicBox.SelectedValue as string) ?? (S.InputDevice ?? ""),
+                level => { if (!check.IsCancellationRequested) MicTestLevel.Value = Math.Min(100, level * 100); },
+                check.Token);
+            if (!check.IsCancellationRequested)
+                MicTestStatus.Text = peak >= .032 ? "Microphone picked up sound." : "No sound detected. Check the input or mute switch.";
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (!check.IsCancellationRequested) MicTestStatus.Text = "Couldn’t test the microphone. " + ex.Message;
+        }
+        finally
+        {
+            MicTestLevel.Visibility = Visibility.Collapsed;
+            MicBox.IsEnabled = true;
+            TestMicButton.IsEnabled = true;
+            if (check.IsCancellationRequested) MicTestStatus.Visibility = Visibility.Collapsed;
+            _micCheck = null;
+            check.Dispose();
+        }
+    }
 
     private void OnMicChanged(object sender, SelectionChangedEventArgs e)
     {

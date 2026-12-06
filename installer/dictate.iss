@@ -25,14 +25,14 @@
 ;
 ; Build with (from the installer\ folder):
 ;   ISCC.exe dictate.iss
-; after first producing dist\dictate\ via: uv run pyinstaller ..\dictate.spec
-; and staging the WinUI program with: ..\ui\Publish.bat (into ..\ui\publish\)
+; Build the standalone WinUI/CPython app and the updater splash separately.
+; See installer/BUILD.md for the exact staging commands.
 ;
 ; Override the version at build time without editing this file:
 ;   ISCC.exe dictate.iss /DMyAppVersion=0.1.0-beta.3
 
 #ifndef MyAppVersion
-#define MyAppVersion "1.5.3-beta1"
+#define MyAppVersion "1.6.0-beta1"
 #endif
 #define MyAppName "Dictate"
 #define MyAppPublisher "PLEXFX"
@@ -40,26 +40,29 @@
 #define MyAppExeName "dictate.exe"
 ; Where each built piece comes from. Override any of them (and MyAppId, so a test install never touches the real one's
 ; uninstall entry) on the command line to build a test installer without disturbing dist\ or Output\:
-;   ISCC.exe dictate.iss /DSourceDir=... /DUpdaterSourceDir=... /DUiSourceDir=... /DMyAppId={{GUID} /DNoLaunch
+;   ISCC.exe dictate.iss /DSourceDir=... /DUpdaterSourceDir=... /DMyAppId={{GUID} /DNoLaunch
 ; NoLaunch leaves out the two post-install launches below, so a test install never starts a second Dictate.
 #ifndef SourceDir
-#define SourceDir "..\dist\dictate"
+#define SourceDir "..\dist\standalone"
 #endif
 #ifndef UpdaterSourceDir
 #define UpdaterSourceDir "..\dist\dictate-updater"
 #endif
-; The WinUI program that draws the activity bar, the tray icon and Settings (ui\Publish.bat stages it in ui\publish).
-; dictate.exe starts {app}\ui\DictateUI.exe when asked to (ui_bridge.find_ui_exe); it is self-contained, so nothing else is needed.
-#ifndef UiSourceDir
-#define UiSourceDir "..\ui\publish"
-#endif
 #ifndef MyAppId
 #define MyAppId "{{65B8AB9F-FF1B-4148-8ED5-76F30681FD64}"
+#endif
+#if !FileExists(SourceDir + "\_internal\engine\installed_host.py") || !FileExists(SourceDir + "\_internal\python\python312.dll")
+#error Missing the standalone WinUI/CPython bundle.
+#endif
+#ifdef TestRoot
+#define SetupName "Dictate Installer Verification"
+#else
+#define SetupName "Dictate"
 #endif
 
 [Setup]
 AppId={#MyAppId}
-AppName={#MyAppName}
+AppName={#SetupName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
@@ -69,14 +72,25 @@ AppUpdatesURL={#MyAppURL}
 ; Program-Files-equivalent automatically once PrivilegesRequired is lowest,
 ; the same pattern Inno Setup itself installed under on this machine.
 PrivilegesRequired=lowest
+#ifdef TestRoot
+DefaultDirName={#TestRoot}\app
+DefaultGroupName=Dictate Installer Verification
+CreateUninstallRegKey=no
+CloseApplications=no
+#else
 DefaultDirName={autopf}\Dictate
 DefaultGroupName=Dictate
+#endif
 UninstallDisplayIcon={app}\{#MyAppExeName}
 LicenseFile=..\LICENSE
 OutputDir=Output
 OutputBaseFilename=Dictate-Setup-{#MyAppVersion}
 SetupIconFile={#SourceDir}\_internal\icon.ico
+#ifdef TestRoot
+Compression=lzma2/fast
+#else
 Compression=lzma2
+#endif
 SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
@@ -90,17 +104,16 @@ Name: "autoupdate"; Description: "Automatically check GitHub for new versions of
 Name: "gpuaccel"; Description: "Enable GPU acceleration (NVIDIA card detected) - files download during setup so it's ready right away"; Check: NvidiaCardDetected
 
 [Files]
-Source: "{#SourceDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\_internal\*"; DestDir: "{app}\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifdef TestRoot
+Source: "Dictate-isolated-test.marker"; DestDir: "{app}"; Flags: ignoreversion
+#endif
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.pdb,*.obj,*.pyc,\_internal\python\Lib\site-packages\PySide6\qml\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; The update-progress splash (update_splash.py) -- its own small, separately
 ; built onedir tree, kept in its own subfolder rather than mixed into
 ; dictate.exe's _internal above so two independently built PyInstaller
 ; trees never risk colliding on a same-named file.
 Source: "{#UpdaterSourceDir}\dictate-updater.exe"; DestDir: "{app}\updater"; Flags: ignoreversion
 Source: "{#UpdaterSourceDir}\_internal\*"; DestDir: "{app}\updater\_internal"; Flags: ignoreversion recursesubdirs createallsubdirs
-; The WinUI program, in its own subfolder for the same reason: it is a separately built tree (.NET and Windows App SDK
-; runtimes included), never mixed into the PyInstaller output. No debug symbols.
-Source: "{#UiSourceDir}\*"; DestDir: "{app}\ui"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; Setup-time only -- never installed alongside the app itself. "dontcopy"
 ; keeps it out of {app} and the uninstall list entirely; CurStepChanged
 ; below extracts it to {tmp} (Setup's own scratch folder, auto-cleaned)
@@ -108,6 +121,8 @@ Source: "{#UiSourceDir}\*"; DestDir: "{app}\ui"; Excludes: "*.pdb"; Flags: ignor
 Source: "download-gpu-runtime.ps1"; DestDir: "{tmp}"; Flags: dontcopy
 
 [InstallDelete]
+; The ordinary shortcut now always starts the native interface. Remove only the old beta shortcut.
+Type: files; Name: "{group}\Dictate (new interface, beta).lnk"
 ; PySide's binary extension modules and Qt DLLs are one version-locked
 ; runtime.  Leaving an older member beside a newer member lets Windows load
 ; mismatched exports and fails at startup with "specified procedure could not
@@ -131,14 +146,15 @@ Type: filesandordirs; Name: "{app}\updater"
 ; The WinUI program is generated binary too, with no user data: replace it as a unit so a file a newer build no longer
 ; has (a Windows App SDK DLL, say) never lingers beside the new ones.
 Type: filesandordirs; Name: "{app}\ui"
+Type: filesandordirs; Name: "{app}\_internal\python"
+Type: filesandordirs; Name: "{app}\_internal\engine"
 
 [Icons]
+#ifndef TestRoot
 Name: "{group}\Dictate"; Filename: "{app}\{#MyAppExeName}"
-; Starts Dictate with the new interface (activity bar, tray icon and Settings drawn by the WinUI program). The normal
-; shortcut, and Start with Windows, keep the built-in interface until the new one is approved. Quit Dictate first: only
-; one copy runs at a time.
-Name: "{group}\Dictate (new interface, beta)"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--winui"
 Name: "{group}\Uninstall Dictate"; Filename: "{uninstallexe}"
+
+#endif
 
 [Run]
 ; Start with Windows is left to Dictate's own Settings toggle rather than a
@@ -159,6 +175,8 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "--updated"; Flags: nowait skipif
 ; no prompt needed.
 Type: filesandordirs; Name: "{app}\updater"
 Type: filesandordirs; Name: "{app}\ui"
+Type: filesandordirs; Name: "{app}\_internal\python"
+Type: filesandordirs; Name: "{app}\_internal\engine"
 ; {app}\_internal (Dictate's own runtime files, individually tracked and
 ; removed by Inno automatically -- no entry needed for those) and
 ; {userappdata}\dictate (settings.json, downloaded speech models, GPU
@@ -169,6 +187,23 @@ Type: filesandordirs; Name: "{app}\ui"
 ; hundred-MB-to-multi-GB download someone would rather not repeat.
 
 [Code]
+#ifdef TestRoot
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if CompareText(ExpandConstant('{app}'), '{#TestRoot}\app') <> 0 then
+    Result := 'This verification installer can only use its isolated folder.';
+end;
+#endif
+function DictateDataDir(): string;
+begin
+#ifdef TestRoot
+  Result := '{#TestRoot}\profile\dictate';
+#else
+  Result := ExpandConstant('{userappdata}\dictate');
+#endif
+end;
+
 // NVIDIA driver installs (any of them) create this key -- reading it needs
 // no admin rights and works whether or not the card is currently in use by
 // another app. This is detection only; it never triggers a download itself.
@@ -321,7 +356,7 @@ var
 begin
   if CurStep <> ssPostInstall then
     Exit;
-  ConfigDir := ExpandConstant('{userappdata}\dictate');
+  ConfigDir := DictateDataDir();
   ConfigFile := ConfigDir + '\settings.json';
   IsFreshInstall := not FileExists(ConfigFile);
 
@@ -362,8 +397,10 @@ begin
   // chose or later changed in Settings. GpuRuntimeInstalled() is also
   // checked so a repair/reinstall never repeats a download that already
   // succeeded.
+  #ifndef TestRoot
   if IsFreshInstall and WizardIsTaskSelected('gpuaccel') and not GpuRuntimeInstalled() then
     DownloadGpuRuntime();
+#endif
 end;
 
 // --- Uninstall: ask before throwing away downloads ---
@@ -411,7 +448,7 @@ var
   DataDir, GpuDir: string;
 begin
   Result := True;
-  DataDir := ExpandConstant('{userappdata}\dictate');
+  DataDir := DictateDataDir();
   GpuDir := ExpandConstant('{app}\_internal\nvidia');
   if not (DirExists(DataDir) or DirExists(GpuDir)) then
   begin
@@ -500,7 +537,7 @@ begin
     Log('CurUninstallStepChanged(usPostUninstall): KeepDownloads=' + YesNo(KeepDownloads));
     if not KeepDownloads then
     begin
-      DataOk := DelTreeWithRetry(ExpandConstant('{userappdata}\dictate'), 'AppData cleanup');
+      DataOk := DelTreeWithRetry(DictateDataDir(), 'AppData cleanup');
       GpuOk := DelTreeWithRetry(ExpandConstant('{app}\_internal\nvidia'), 'GPU runtime cleanup');
       if not DataOk then
         Log('CurUninstallStepChanged: %APPDATA%\dictate still present after all retries');

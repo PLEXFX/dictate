@@ -165,8 +165,9 @@ class DuckerTests(unittest.TestCase):
 
 
 class DuckingSettingTests(unittest.TestCase):
-    def test_off_by_default(self):
-        self.assertFalse(config.Settings().duck_other_audio)
+    def test_on_by_default(self):
+        self.assertTrue(config.Settings().duck_other_audio)
+        self.assertFalse(config.Settings(duck_other_audio=False).clamped().duck_other_audio)
 
     def test_a_bad_stored_value_clamps_to_a_bool(self):
         self.assertTrue(config.Settings(duck_other_audio=1).clamped().duck_other_audio)

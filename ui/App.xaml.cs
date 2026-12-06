@@ -11,6 +11,9 @@ public partial class App : Application
 
     // The one connection to the engine: PipeLink when the engine started this program (--pipe <name>), DemoLink on made-up data otherwise.
     public static IEngineLink Link { get; private set; }
+    public static bool FullReview => Environment.GetEnvironmentVariable("DICTATE_FULL_ONE_PROCESS") == "1";
+    public static bool Installed => File.Exists(Path.Combine(AppContext.BaseDirectory, "_internal", "engine", "installed_host.py"));
+    public static bool NativeHost => FullReview || Installed;
     public static bool Demo => Link is DemoLink && Environment.GetEnvironmentVariable("DICTATEUI_DEMO") == "1";
     public static event Action ThemeModeChanged;
 
@@ -47,10 +50,11 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        string pipe = PipeNameFromArgs();
+        string pipe = NativeHost ? $"dictate-native-{Environment.ProcessId}-{Guid.NewGuid():N}" : PipeNameFromArgs();
         bool test = Environment.GetEnvironmentVariable("DICTATEUI_HOME") != null;
-        string kind = pipe != null ? "Settings" : "Demo";
-        _single = new Mutex(true, $"DictateUI.{kind}{(test ? ".Test" : "")}", out bool first);
+        string kind = FullReview ? "FullOneProcess" : pipe != null ? "Settings" : "Demo";
+        var first = true;
+        if (!Installed) _single = new Mutex(true, $"DictateUI.{kind}{(test ? ".Test" : "")}", out first);
         if (!first)
         {
             Environment.Exit(0);
@@ -60,7 +64,9 @@ public partial class App : Application
         {
             // With no engine to talk to the window cannot show anything true, so a failed connection ends the program;
             // the engine then falls back to its built-in window.
-            Link = pipe != null ? PipeLink.Connect(pipe) : new DemoLink();
+            if (Installed) EmbeddedApp.StartInstalled(pipe);
+            else if (FullReview) EmbeddedApp.Start(pipe);
+            Link = pipe != null ? PipeLink.Connect(pipe, NativeHost ? 25000 : 5000) : new DemoLink();
             _saveTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
             _saveTimer.Interval = TimeSpan.FromMilliseconds(250);
             _saveTimer.IsRepeating = false;
@@ -68,6 +74,7 @@ public partial class App : Application
             // The tray icon and the activity bar, for as long as this runs. Settings opens from the tray (or the engine's
             // hotkey); in the demo, with no engine, it opens at once.
             _shell = new ShellHost(Link, demo: pipe == null);
+            if (FullReview) _shell.ShowSettings();
             if (pipe == null)
             {
                 if (Environment.GetEnvironmentVariable("DICTATEUI_BARTOUR") == "1") ((DemoLink)Link).RunBarTour();

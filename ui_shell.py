@@ -7,7 +7,7 @@ window over the pipe (see ui_bridge.py), and turn the window's clicks back into
 the same Qt signals the real widgets raised. Nothing is drawn here.
 
 Messages to the window (all one JSON object per line):
-  bar_state     {state, detail, progress}   what the bar should be doing
+  bar_state     {state, detail, progress, anchor_hwnd?}  what the bar should be doing
   bar_level     {v}                         the microphone loudness, 0..1, while listening
   bar_notice    {text, tone, clickable, duration_ms}
   bar_clickable {value}                     a locked recording can be finished by clicking the bar
@@ -87,10 +87,14 @@ class RemoteBar(QObject):
             "duration_ms": duration_ms,
         })
 
-    def set_state(self, state: str, detail: str = "", progress: Optional[float] = None) -> None:
+    def set_state(self, state: str, detail: str = "", progress: Optional[float] = None,
+                  *, anchor_hwnd: Optional[int] = None) -> None:
         if state != "notice":
             self._notice_on_click = None  # whatever the last notice offered is no longer on screen
-        self._channel.send({"type": "bar_state", "state": state, "detail": detail, "progress": progress})
+        message = {"type": "bar_state", "state": state, "detail": detail, "progress": progress}
+        if anchor_hwnd:
+            message["anchor_hwnd"] = int(anchor_hwnd)
+        self._channel.send(message)
 
     def set_clickable(self, clickable: bool) -> None:
         self._clickable = bool(clickable)

@@ -62,7 +62,7 @@ public sealed class BarWindow : Window
 
     private readonly nint _hwnd;
     private readonly ClickGrid _root = new() { Background = null };
-    private readonly Grid _host = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    private readonly Grid _host = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
     private readonly Shapes.Rectangle _surface = new() { RadiusX = PILL_H / 2, RadiusY = PILL_H / 2 };
     private readonly Canvas _stage = new() { IsHitTestVisible = false };
     private readonly Canvas _wave = new();
@@ -101,6 +101,7 @@ public sealed class BarWindow : Window
     private double? _morphElapsed;
     private readonly Dictionary<string, double> _content = new() { ["wave"] = 1, ["done"] = 0, ["loaded"] = 0, ["error"] = 0, ["notice"] = 0 };
     private double _lastWinW, _lastWinH, _lastX, _lastY;
+    private nint _recordingMonitor;
 
     public event Action Clicked;
 
@@ -131,7 +132,8 @@ public sealed class BarWindow : Window
         _root.Background = new SolidColorBrush(Colors.Transparent);
         _root.PointerPressed += OnPressed;
         _root.PointerReleased += OnReleased;
-        _root.PointerCanceled += (_, _) => _pressTarget = 1;
+        _root.PointerCanceled += (_, _) => { _barCaptured = false; _pressTarget = 1; RefreshHitTarget(); };
+        _root.PointerCaptureLost += (_, _) => { _barCaptured = false; _pressTarget = 1; RefreshHitTarget(); };
 
         UpdateSettings(new Settings());
         _pillW = _widthTarget;
@@ -149,7 +151,7 @@ public sealed class BarWindow : Window
     {
         _host.RenderTransform = _hostTransform;
         _host.RenderTransformOrigin = new Point(0.5, 0.5);
-        _host.Margin = new Thickness(EDGE, EDGE, 0, 0);
+        _host.Margin = new Thickness(0, EDGE, 0, 0);
         _host.Height = PILL_H;
         _surface.Fill = _surfaceBrush;
         _surface.Height = PILL_H;
@@ -313,6 +315,14 @@ public sealed class BarWindow : Window
         RefreshMouse();
     }
 
+    // Resolve once at the accepted key-down. Moving the pointer or changing the
+    // active window during transcription must never drag the result elsewhere.
+    public void AnchorRecording(nint target)
+    {
+        _recordingMonitor = target != 0 ? Native.MonitorFromWindow(target, 2 /* nearest */) : 0;
+        if (_visible) ApplyGeometry();
+    }
+
     public void SetLevel(double level) => _micLevel = Math.Min(1, Math.Max(0, level));
 
     public void SetState(string state, string detail, double? progress)
@@ -455,15 +465,29 @@ public sealed class BarWindow : Window
     // The window is the capsule plus a little room: centred above the taskbar, the configured gap below the capsule.
     private void ApplyGeometry(bool force = false)
     {
-        double scale = Native.GetDpiForWindow(_hwnd) / 96.0;
-        if (scale < 0.5) scale = 1;
-        var area = DisplayArea.Primary.WorkArea;
-        double winWLogical = _pillW + 2 * EDGE;
+        var area = Native.TryGetMonitorWorkArea(_recordingMonitor, out var work)
+            ? work : DisplayArea.Primary.WorkArea;
+        uint initialDpi = Native.GetDpiForWindow(_hwnd);
+        MoveBar(area, initialDpi, force);
+        // WinUI receives WM_DPICHANGED when the HWND moves to another display.
+        // Measure our window again, not the foreground app (it may be DPI-unaware).
+        uint destinationDpi = Native.GetDpiForWindow(_hwnd);
+        if (destinationDpi != initialDpi)
+            MoveBar(area, destinationDpi, force: true);
+    }
+
+    private void MoveBar(RectInt32 area, uint dpi, bool force)
+    {
+        double scale = dpi == 0 ? 1 : dpi / 96.0;
+        // Keep the native window steady while the centered visual changes width.
         double winHLogical = PILL_H + 2 * EDGE + STRIP;
-        int w = (int)Math.Round(winWLogical * scale), h = (int)Math.Round(winHLogical * scale);
+        int w = (int)Math.Round((PILL_W_MAX + 2 * EDGE) * scale), h = (int)Math.Round(winHLogical * scale);
+        w = Math.Max(1, Math.Min(w, area.Width));
+        h = Math.Max(1, Math.Min(h, area.Height));
         int x = area.X + (area.Width - w) / 2;
         double pillBottom = area.Y + area.Height - _margin * scale;
-        int y = (int)Math.Round(pillBottom - (EDGE + PILL_H) * scale);
+        int y = Math.Clamp((int)Math.Round(pillBottom - (EDGE + PILL_H) * scale),
+            area.Y, Math.Max(area.Y, area.Y + area.Height - h));
         if (!force && w == _lastWinW && h == _lastWinH && x == _lastX && y == _lastY) return;
         _lastWinW = w; _lastWinH = h; _lastX = x; _lastY = y;
         AppWindow.MoveAndResize(new RectInt32(x, y, w, h));
@@ -514,7 +538,9 @@ public sealed class BarWindow : Window
     {
         if (_settings.AlwaysVisible && !force)
         {
+            _recordingMonitor = 0;
             ApplyState("idle", "", null);
+            ApplyGeometry();
             return;
         }
         StartReveal(0, _reduced ? 0 : EXIT_SECONDS);
@@ -529,6 +555,7 @@ public sealed class BarWindow : Window
         Native.ShowWindow(_hwnd, Native.SW_HIDE);
         // Reset while nothing is on screen, so the next appearance starts from a clean idle.
         _state = "idle";
+        _recordingMonitor = 0;
         foreach (var key in _content.Keys.ToList()) _content[key] = key == "wave" ? 1 : 0;
         _lockMix = 0; _idleMix = 1; _sweep = 0; _widthVel = 0; _marginVel = 0; _morphElapsed = null;
         _widthTarget = _settings.BarWidth;
@@ -547,15 +574,39 @@ public sealed class BarWindow : Window
 
     private void RefreshMouse()
     {
-        Native.SetClickThrough(_hwnd, !Armed);
+        RefreshHitTarget();
         _root.SetCursor(Armed ? InputSystemCursor.Create(InputSystemCursorShape.Hand) : InputSystemCursor.Create(InputSystemCursorShape.Arrow));
+    }
+
+    // Only the painted bar accepts clicks. The wider, transparent host never blocks adjacent apps.
+    private bool _acceptsPointer;
+    private bool _barCaptured;
+
+    private void RefreshHitTarget()
+    {
+        bool accepts = false;
+        if (Armed && _visible)
+        {
+            accepts = _barCaptured;
+            if (!accepts && _reveal > 0.05 && Native.GetCursorPos(out var point))
+            {
+                double scale = Math.Max(0.5, Native.GetDpiForWindow(_hwnd) / 96.0);
+                double centerX = _lastX + _lastWinW / 2;
+                double top = _lastY + (EDGE + RISE_PX * (1 - _reveal)) * scale;
+                accepts = Math.Abs(point.X - centerX) <= _pillW * scale / 2
+                       && point.Y >= top && point.Y <= top + PILL_H * scale;
+            }
+        }
+        if (accepts == _acceptsPointer) return;
+        _acceptsPointer = accepts;
+        Native.SetClickThrough(_hwnd, !accepts);
     }
 
     private void OnPressed(object sender, PointerRoutedEventArgs e)
     {
         if (!Armed) return;
         _pressTarget = PRESS_DIP;
-        _root.CapturePointer(e.Pointer);
+        _barCaptured = _root.CapturePointer(e.Pointer);
         Start();
     }
 
@@ -563,9 +614,9 @@ public sealed class BarWindow : Window
     {
         if (!Armed) return;
         _pressTarget = 1;
-        _root.ReleasePointerCapture(e.Pointer);
-        var pos = e.GetCurrentPoint(_root).Position;
-        if (pos.X < 0 || pos.Y < 0 || pos.X > _root.ActualWidth || pos.Y > _root.ActualHeight) return;
+        _barCaptured = false; _root.ReleasePointerCapture(e.Pointer);
+        var pos = e.GetCurrentPoint(_host).Position;
+        if (pos.X < 0 || pos.Y < 0 || pos.X > _host.ActualWidth || pos.Y > _host.ActualHeight) return;
         if (_noticeClickable) { _noticeClickable = false; RefreshMouse(); }
         Clicked?.Invoke();
     }
@@ -780,7 +831,7 @@ public sealed class BarWindow : Window
         _stage.Width = pillW;
         _host.Opacity = reveal;
         _hostTransform.TranslateY = RISE_PX * (1 - reveal);
-        _hostTransform.ScaleX = _hostTransform.ScaleY = _pressScale;
+        _hostTransform.ScaleX = _hostTransform.ScaleY = _pressScale; RefreshHitTarget();
         if (reveal <= 0.001) return;
 
         bool caption = _state == "loading" && _progress != null && !string.IsNullOrEmpty(_detail);

@@ -50,7 +50,12 @@ public sealed class ShellEvents
     public event Action<TrayInfo> Tray;
     public event Action<string, bool, int> Balloon;                    // text, is a warning, duration ms
     public event Action ShowSettings;
+    public event Action ShowUpdateDialog;
+    public event Action ShowOnboarding;
     public event Action Quit;
+
+    public event Action<nint> BarRecordingAnchor;
+    internal void RaiseBarRecordingAnchor(nint hwnd) => BarRecordingAnchor?.Invoke(hwnd);
 
     internal void RaiseBarState(string state, string detail, double? progress) => BarState?.Invoke(state, detail, progress);
     internal void RaiseBarLevel(double v) => BarLevel?.Invoke(v);
@@ -64,6 +69,8 @@ public sealed class ShellEvents
     internal void RaiseSettingsApplied(Settings s) => SettingsApplied?.Invoke(s);
     internal void RaiseTray(TrayInfo t) => Tray?.Invoke(t);
     internal void RaiseBalloon(string text, bool warning, int ms) => Balloon?.Invoke(text, warning, ms);
+    internal void RaiseShowOnboarding() => ShowOnboarding?.Invoke();
+    internal void RaiseShowUpdateDialog() => ShowUpdateDialog?.Invoke();
     internal void RaiseShowSettings() => ShowSettings?.Invoke();
     internal void RaiseQuit() => Quit?.Invoke();
 }

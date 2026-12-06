@@ -8,7 +8,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="local:SettingsRow">
-                    <Grid x:Name="RootGrid" MinHeight="56" Background="Transparent">
+                    <Grid x:Name="RootGrid" MinHeight="60" Background="Transparent">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />

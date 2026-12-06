@@ -11,7 +11,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MaxWidth="900" />
             </Grid.ColumnDefinitions>
-            <StackPanel Margin="36,24,36,36" Spacing="8">
+            <StackPanel Margin="32,24,32,32" Spacing="8">
 
                 <TextBlock Text="Dictation" Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Text="Your microphone, talk key, and speech preferences." Style="{StaticResource PageDescStyle}" Margin="0,0,0,4" />
@@ -19,8 +19,19 @@
                 <TextBlock Text="Recording" Style="{StaticResource SectionStyle}" />
                 <local:SettingsGroup>
                     <local:SettingsRow Title="Microphone" Description="Choose where Dictate listens.">
-                        <ComboBox x:Name="MicBox" Width="200" DisplayMemberPath="Label" SelectedValuePath="Key"
-                                  AutomationProperties.Name="Microphone" SelectionChanged="OnMicChanged" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ComboBox x:Name="MicBox" Width="172" DisplayMemberPath="Label" SelectedValuePath="Key"
+                                      AutomationProperties.Name="Microphone" SelectionChanged="OnMicChanged" DropDownOpened="OnMicOpened" />
+                            <Button x:Name="TestMicButton" Content="Test microphone" Click="OnTestMicrophone" />
+                        </StackPanel>
+                        <local:SettingsRow.Detail>
+                            <StackPanel Spacing="4">
+                                <TextBlock x:Name="MicTestStatus" Visibility="Collapsed" TextWrapping="Wrap"
+                                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ProgressBar x:Name="MicTestLevel" Maximum="100" Visibility="Collapsed"
+                                             AutomationProperties.Name="Microphone input level" />
+                            </StackPanel>
+                        </local:SettingsRow.Detail>
                     </local:SettingsRow>
                     <local:SettingsRow Title="Hold to talk" Description="Hold the key, speak, then release.">
                         <local:BindingBox x:Name="PttBox" AutomationProperties.Name="Hold to talk key" />

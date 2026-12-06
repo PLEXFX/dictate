@@ -11,13 +11,13 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MaxWidth="900" />
             </Grid.ColumnDefinitions>
-            <StackPanel Margin="36,24,36,36" Spacing="8">
+            <StackPanel Margin="32,24,32,32" Spacing="8">
 
                 <TextBlock Text="Updates" Style="{StaticResource PageTitleStyle}" />
-                <TextBlock Text="See your update status and choose when a new version is installed." Style="{StaticResource PageDescStyle}" Margin="0,0,0,12" />
+                <TextBlock Text="Check for a new version, see your current version, or read release notes." Style="{StaticResource PageDescStyle}" Margin="0,0,0,12" />
 
                 <local:SettingsGroup>
-                    <local:SettingsRow x:Name="StatusRow" Title="You're up to date" Description="Dictate checks GitHub for a newer official release.">
+                    <local:SettingsRow x:Name="StatusRow" Title="Dictate updates" Description="Dictate checks GitHub for a newer official release.">
                         <local:SettingsRow.Icon>
                             <FontIcon x:Name="StatusIcon" FontSize="20" />
                         </local:SettingsRow.Icon>
@@ -41,7 +41,7 @@
                     <local:SettingsRow x:Name="NotesRow" Title="What's new">
                         <Button Content="View release notes" AutomationProperties.Name="View release notes" Click="OnNotes" />
                     </local:SettingsRow>
-                    <local:SettingsRow Title="Download and install" Description="Downloads only when you choose. Restart to install." />
+                    <local:SettingsRow x:Name="InstallPolicy" Title="Download and install" Description="Downloads only when you choose. Restart to install." />
                 </local:SettingsGroup>
 
             </StackPanel>

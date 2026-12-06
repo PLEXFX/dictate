@@ -1,4 +1,6 @@
+using System.Numerics;
 using Microsoft.UI;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -26,8 +28,10 @@ public sealed partial class SettingsWindow : Window
     private string _chipAction = "";
 
     private readonly bool _exitOnClose;
-    private bool _hasNavigated;
-    private Storyboard _pageFade;
+    private readonly Windows.UI.ViewManagement.AccessibilitySettings _accessibility = new();
+    private int _entryToken;
+    private long _lastPageSwitch;
+    private readonly List<(UIElement Item, ICompositionAnimationBase Fade, ICompositionAnimationBase Slide)> _pageEntry = new();
     private readonly UISettingsWatcher _motionSettings = new();
 
     // exitOnClose is true only in the demo, where this is the one window. Under the engine, closing Settings just closes
@@ -66,6 +70,7 @@ public sealed partial class SettingsWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         // This window can come and go while the program keeps running, so it must not leave handlers behind.
+        StopPageEntry();
         App.ThemeModeChanged -= ApplyTheme;
         App.Link.StatusChanged -= RefreshChip;
         App.Link.FocusRequested -= BringToFront;
@@ -73,7 +78,7 @@ public sealed partial class SettingsWindow : Window
         if (_exitOnClose) Environment.Exit(0);
     }
 
-    // 860 x 740 like the Python window, kept on the screen, never smaller than 760 x 540.
+    // 860 x 740 logical pixels, kept on the screen, never smaller than 760 x 540.
     private void PlaceWindow()
     {
         double scale = Native.GetDpiForWindow(WindowNative.GetWindowHandle(this)) / 96.0;
@@ -100,24 +105,102 @@ public sealed partial class SettingsWindow : Window
         if (args.SelectedItem is NavigationViewItem item) Show((string)item.Tag);
     }
 
+    private void StopPageEntry()
+    {
+        ++_entryToken;
+        foreach (var (item, fade, slide) in _pageEntry)
+        {
+            try { item.StopAnimation(fade); item.StopAnimation(slide); } catch { }
+            item.Opacity = 1;
+            item.Translation = Vector3.Zero;
+        }
+        _pageEntry.Clear();
+    }
+
+    // The rail and page chrome stay still. A section heading enters in the same slot as the card below it.
+    private static void CollectPageEntry(object content, Style headingStyle, List<(UIElement Element, int Slot)> elements, ref int cardSlot)
+    {
+        if (content is UIElement { Visibility: Visibility.Collapsed }) return;
+        switch (content)
+        {
+            case SettingsGroup group:
+                elements.Add((group, cardSlot++));
+                break;
+            case TextBlock heading when ReferenceEquals(heading.Style, headingStyle):
+                elements.Add((heading, cardSlot));
+                break;
+            case Page page: CollectPageEntry(page.Content, headingStyle, elements, ref cardSlot); break;
+            case ScrollViewer scroll: CollectPageEntry(scroll.Content, headingStyle, elements, ref cardSlot); break;
+            case Panel panel:
+                foreach (var child in panel.Children) CollectPageEntry(child, headingStyle, elements, ref cardSlot);
+                break;
+            case ContentControl control: CollectPageEntry(control.Content, headingStyle, elements, ref cardSlot); break;
+            case Border border: CollectPageEntry(border.Child, headingStyle, elements, ref cardSlot); break;
+        }
+    }
+
     private void OnPageNavigated(object sender, NavigationEventArgs e)
     {
-        _pageFade?.Stop();
-        ContentFrame.Opacity = 1;
-        if (!_hasNavigated) { _hasNavigated = true; return; }
-        if (!_motionSettings.AnimationsEnabled) return;
-
-        var fade = new DoubleAnimation
+        StopPageEntry();
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        bool rapid = _lastPageSwitch != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(_lastPageSwitch, now).TotalMilliseconds < 220;
+        _lastPageSwitch = now;
+        if (rapid)
         {
-            From = 0.8, To = 1, Duration = new Duration(TimeSpan.FromMilliseconds(100)),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-        Storyboard.SetTarget(fade, ContentFrame);
-        Storyboard.SetTargetProperty(fade, "Opacity");
-        _pageFade = new Storyboard();
-        _pageFade.Children.Add(fade);
-        _pageFade.Begin();
+            // Rapid selections should show their final layout immediately rather than restarting the card entrances.
+            App.Note($"settings page {e.SourcePageType.Name}: rapid settled theme {Root.RequestedTheme}");
+            return;
+        }
+        var reduce = !_motionSettings.AnimationsEnabled || _accessibility.HighContrast ||
+            Environment.GetEnvironmentVariable("DICTATE_DESIGN_NO_MOTION") == "1";
+        if (reduce) { App.Note($"settings page {e.SourcePageType.Name}: motion off theme {Root.RequestedTheme}"); return; }
+
+        var items = new List<(UIElement Element, int Slot)>();
+        int cardSlots = 0; CollectPageEntry(e.Content, (Style)Application.Current.Resources["SectionStyle"], items, ref cardSlots);
+        // Vocabulary is a utility list, not settings cards, so don't make its rows shift.
+        if (items.Count == 0) { App.Note($"settings page {e.SourcePageType.Name}: no cards theme {Root.RequestedTheme}"); return; }
+
+        const int durationMs = 320, staggerMs = 28, maxDelayMs = 300;
+        const float fromY = 32;
+        int token = _entryToken;
+        int step = cardSlots > 1 ? Math.Min(staggerMs, maxDelayMs / (cardSlots - 1)) : 0;
+        App.Note($"settings page {e.SourcePageType.Name}: cards {cardSlots} / headings {items.Count - cardSlots} / from {fromY} / step {step} / duration {durationMs} theme {Root.RequestedTheme}");
+        try
+        {
+            var compositor = CompositionTarget.GetCompositorForCurrentThread();
+            var ease = compositor.CreateCubicBezierEasingFunction(new Vector2(.33f, 1), new Vector2(.68f, 1));
+            var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+            for (int i = 0; i < items.Count; i++)
+            {
+                var (item, slot) = items[i];
+                item.Opacity = 0;
+                item.Translation = new Vector3(0, fromY, 0);
+                var delay = TimeSpan.FromMilliseconds(slot * step);
+                var length = TimeSpan.FromMilliseconds(durationMs);
+                var fade = compositor.CreateScalarKeyFrameAnimation();
+                fade.Target = "Opacity";
+                fade.InsertKeyFrame(0, 0);
+                fade.InsertKeyFrame(1, 1, ease);
+                fade.Duration = length;
+                fade.DelayTime = delay;
+                fade.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+                var slide = compositor.CreateVector3KeyFrameAnimation();
+                slide.Target = "Translation";
+                slide.InsertKeyFrame(0, new Vector3(0, fromY, 0));
+                slide.InsertKeyFrame(1, Vector3.Zero, ease);
+                slide.Duration = length;
+                slide.DelayTime = delay;
+                slide.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+                _pageEntry.Add((item, fade, slide));
+                item.StartAnimation(fade);
+                item.StartAnimation(slide);
+            }
+            batch.End();
+            batch.Completed += (_, _) => { if (token == _entryToken) StopPageEntry(); };
+        }
+        catch (Exception ex) { StopPageEntry(); App.Log("Settings entry animation", ex); }
     }
+
     // Clicking the rail item you are already on still leaves a sub-page (Words I use) and returns to the main page.
     private void OnNavItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
@@ -221,6 +304,60 @@ public sealed partial class SettingsWindow : Window
         if (_chipAction == "download") { App.Link.StartUpdate(); return; }
         if (_chipAction == "restart") { App.Link.RestartToInstall(); return; }
         GoTo(_chipTarget);
+    }
+
+    internal async Task PresentOnboardingAsync(PipeLink pipe)
+    {
+        for (int i = 0; i < 100 && Root.XamlRoot == null; ++i)
+            await Task.Delay(25);
+        if (Root.XamlRoot == null) return;
+        var mic = new ComboBox { Header = "Microphone", DisplayMemberPath = "Label", SelectedValuePath = "Key", MinWidth = 280 };
+        var devices = new List<InputDevice> { new("", "Windows default") };
+        mic.ItemsSource = devices;
+        mic.SelectedIndex = 0;
+        var body = new StackPanel { Spacing = 12, MaxWidth = 440 };
+        body.Children.Add(new TextBlock
+        {
+            Text = $"Hold {HotkeyText.Format(App.Link.Settings.PttKey)} to talk. Dictate turns your voice into text on this PC.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        body.Children.Add(mic);
+        body.Children.Add(new TextBlock
+        {
+            Text = "Dictate downloads your speech model on first setup if it isn't already on this PC.",
+            TextWrapping = TextWrapping.Wrap,
+        });
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme,
+            Title = "Welcome to Dictate", Content = body,
+            PrimaryButtonText = "Start setup", CloseButtonText = "Later",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        dialog.Opened += (_, _) => App.Note("Native welcome dialog opened");
+        var showing = DialogRim.ShowAsync(dialog);
+        try
+        {
+            devices.AddRange(await pipe.GetInputDevicesAsync());
+            if (!showing.IsCompleted)
+            {
+                var selected = (mic.SelectedItem as InputDevice)?.Key ?? "";
+                mic.ItemsSource = devices.ToArray();
+                mic.SelectedValue = selected;
+                if (mic.SelectedIndex < 0) mic.SelectedIndex = 0;
+            }
+        }
+        catch (Exception ex) { App.Log("Enumerate welcome microphones", ex); }
+        if (await showing == ContentDialogResult.Primary)
+            pipe.CompleteOnboarding((mic.SelectedItem as InputDevice)?.Key ?? "");
+    }
+
+    internal async Task PresentUpdateDialogAsync(Action presented)
+    {
+        for (int i = 0; i < 100 && Root.XamlRoot == null; ++i)
+            await Task.Delay(25);
+        if (Root.XamlRoot != null)
+            await WhatsNewDialog.ShowAsync(Root, presented);
     }
 
     private async void OnWhatsNew(object sender, RoutedEventArgs e) => await WhatsNewDialog.ShowAsync(Root);

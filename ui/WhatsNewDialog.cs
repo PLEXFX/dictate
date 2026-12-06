@@ -8,7 +8,7 @@ namespace DictateUI;
 // _release_note_groups: headings become group titles, bullets become rows, Markdown marks are removed.
 public static class WhatsNewDialog
 {
-    public static async Task ShowAsync(FrameworkElement anchor)
+    public static async Task ShowAsync(FrameworkElement anchor, Action presented = null)
     {
         var body = new StackPanel { Spacing = 6, MinWidth = 440 };
         foreach (var (heading, entries) in Groups(App.Link.WhatsNewNotes))
@@ -29,7 +29,8 @@ public static class WhatsNewDialog
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.Close,
         };
-        await dialog.ShowAsync();
+        if (presented != null) dialog.Opened += (_, _) => presented();
+        await DialogRim.ShowAsync(dialog);
     }
 
     private static List<(string Heading, List<string> Entries)> Groups(string notes)

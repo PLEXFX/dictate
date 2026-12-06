@@ -21,6 +21,7 @@ internal sealed class ShellHost
         _bar.Clicked += link.BarClicked;
 
         var s = link.Shell;
+        s.BarRecordingAnchor += _bar.AnchorRecording;
         s.BarState += _bar.SetState;
         s.BarLevel += _bar.SetLevel;
         s.BarNotice += _bar.Notify;
@@ -32,6 +33,8 @@ internal sealed class ShellHost
         s.BarPreviewMargin += _bar.PreviewMargin;
         s.SettingsApplied += _bar.UpdateSettings;
         s.ShowSettings += ShowSettings;
+        s.ShowUpdateDialog += ShowUpdateDialog;
+        s.ShowOnboarding += ShowOnboarding;
         s.Quit += Exit;
 
         _tray = new TrayIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "dictate.ico"));
@@ -53,6 +56,20 @@ internal sealed class ShellHost
         _settings = new SettingsWindow(exitOnClose: _demo);
         _settings.Closed += (_, _) => _settings = null;
         _settings.Activate();
+    }
+
+    private async void ShowOnboarding()
+    {
+        ShowSettings();
+        if (_link is PipeLink pipe && _settings != null)
+            await _settings.PresentOnboardingAsync(pipe);
+    }
+
+    private async void ShowUpdateDialog()
+    {
+        ShowSettings();
+        if (_link is PipeLink pipe && _settings != null)
+            await _settings.PresentUpdateDialogAsync(pipe.UpdateDialogPresented);
     }
 
     private void OnTrayAction(string id)

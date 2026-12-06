@@ -7,6 +7,15 @@ and [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0-beta1] - 2026-12-06
+
+### Changed
+
+- Dictate runs its speech engine, Settings, and activity bar in one Windows process.
+- The activity bar follows the display where you start dictating. Settings and first-run setup use native Windows controls.
+- Lower other audio is on by default for new settings. Existing choices are preserved.
+- Update checks show a brief notice when a new version is available.
+
 ## [1.5.3-beta1] - 2026-11-13
 
 ### Fixed

@@ -11,18 +11,12 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MaxWidth="900" />
             </Grid.ColumnDefinitions>
-            <StackPanel Margin="36,24,36,36" Spacing="8">
+            <StackPanel Margin="32,24,32,32" Spacing="8">
 
                 <TextBlock Text="Appearance" Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Text="Keep Dictate aligned with Windows and choose where notifications appear." Style="{StaticResource PageDescStyle}" Margin="0,0,0,12" />
 
                 <local:SettingsGroup>
-                    <local:SettingsRow Title="Interface" Description="Dictate restarts when you change this.">
-                        <ComboBox x:Name="InterfaceBox" Width="190" AutomationProperties.Name="Interface" SelectionChanged="OnInterfaceChanged">
-                            <ComboBoxItem Content="New interface" Tag="new" />
-                            <ComboBoxItem Content="Old interface" Tag="old" />
-                        </ComboBox>
-                    </local:SettingsRow>
                     <local:SettingsRow Title="Color mode" Description="Follow Windows, or keep Dictate light or dark.">
                         <ComboBox x:Name="ThemeBox" Width="190" AutomationProperties.Name="Color mode" SelectionChanged="OnThemeChanged">
                             <ComboBoxItem Content="Use Windows setting" Tag="system" />

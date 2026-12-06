@@ -31,7 +31,7 @@ Dictate lives quietly in the system tray. While you speak, a small Windows 11-st
 3. Open Dictate from Start. On first launch, choose a microphone and follow the short welcome flow.
 4. Hold `F9`, speak, then release—the text is pasted into the focused app.
 
-There is no Python or manual setup required for the installer.
+There is no Python or manual setup required for the installer. Dictate bundles its speech engine and runs it in the same process as the Windows app.
 
 > **Windows SmartScreen:** Dictate is not code-signed yet, so Windows may show an “unrecognized publisher” warning on first install. Select **More info** → **Run anyway** only after downloading from this repository’s official Releases page.
 
@@ -68,7 +68,7 @@ Read the full [privacy statement](PRIVACY.md).
 
 Dictate checks GitHub for updates at launch and every 24 hours while it is running. It never installs or restarts without your action: when an update is available, choose it from the activity bar or Settings; after the installer is downloaded and verified, choose the orange **Restart Dictate** action.
 
-Every release has notes in [CHANGELOG.md](CHANGELOG.md). **v1.5.3-beta1** removes the rectangular Windows outline around the new activity bar.
+Every release has notes in [CHANGELOG.md](CHANGELOG.md). **v1.5.4-beta1** refines the Windows Settings appearance and removes the legacy interface picker.
 
 ## Run from source
 

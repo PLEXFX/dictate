@@ -18,6 +18,8 @@ public sealed class PipeLink : IEngineLink
     private readonly object _sendLock = new();
     private TaskCompletionSource<IReadOnlyList<InputDevice>> _devices;
     private string _modelDir = "";
+    private TaskCompletionSource<(bool Ok, double Level, string Detail)> _micTest;
+    private Action<double> _micTestLevel;
 
     public Settings Settings { get; private set; }
     public EngineStatus Status { get; } = new();
@@ -101,7 +103,20 @@ public sealed class PipeLink : IEngineLink
                     break;
                 case "focus": FocusRequested?.Invoke(); break;
                 case "devices": ApplyDevices(root); break;
-                case "bar_state": Shell.RaiseBarState(Str(root, "state"), Str(root, "detail"), Number(root, "progress")); break;
+                case "mic_test_level": _micTestLevel?.Invoke(Number(root, "v") ?? 0); break;
+                case "mic_test_result":
+                    _micTest?.TrySetResult((Flag(root, "ok"), Number(root, "level") ?? 0, Str(root, "detail")));
+                    break;
+                case "bar_state":
+                    var state = Str(root, "state");
+                    if (state == "listening")
+                    {
+                        nint hwnd = root.TryGetProperty("anchor_hwnd", out var anchor)
+                            && anchor.TryGetInt64(out var handle) ? (nint)handle : 0;
+                        Shell.RaiseBarRecordingAnchor(hwnd);
+                    }
+                    Shell.RaiseBarState(state, Str(root, "detail"), Number(root, "progress"));
+                    break;
                 case "bar_level": Shell.RaiseBarLevel(Number(root, "v") ?? 0); break;
                 case "bar_notice":
                     Shell.RaiseBarNotice(Str(root, "text"), Str(root, "tone"), Flag(root, "clickable"),
@@ -114,6 +129,8 @@ public sealed class PipeLink : IEngineLink
                 case "tray": Tray = ReadTray(root); Shell.RaiseTray(Tray); break;
                 case "balloon": Shell.RaiseBalloon(Str(root, "text"), Str(root, "tone") == "error", (int)(Number(root, "duration_ms") ?? 5000)); break;
                 case "show_settings": Shell.RaiseShowSettings(); break;
+                case "show_onboarding": Shell.RaiseShowOnboarding(); break;
+                case "show_update_dialog": Shell.RaiseShowUpdateDialog(); break;
                 case "quit": Shell.RaiseQuit(); break;
             }
         }
@@ -212,6 +229,9 @@ public sealed class PipeLink : IEngineLink
         catch (ObjectDisposedException) { }
     }
 
+    internal void CompleteOnboarding(string device) => Send(new { type = "complete_onboarding", device });
+    internal void UpdateDialogPresented() => Command("update_dialog_presented");
+
     private void Command(string type) => Send(new { type });
 
     public void SaveSettings(Settings settings)
@@ -230,6 +250,27 @@ public sealed class PipeLink : IEngineLink
         Command("get_devices");
         var done = await Task.WhenAny(_devices.Task, Task.Delay(8000));
         return done == _devices.Task ? _devices.Task.Result : new List<InputDevice>();
+    }
+
+    public async Task<double> TestMicrophoneAsync(string device, Action<double> meter, CancellationToken cancel)
+    {
+        if (!App.NativeHost || _micTest != null) throw new InvalidOperationException("A microphone test is already running.");
+        var done = new TaskCompletionSource<(bool Ok, double Level, string Detail)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _micTest = done;
+        _micTestLevel = meter;
+        Send(new { type = "mic_test_start", device });
+        try
+        {
+            var result = await done.Task.WaitAsync(TimeSpan.FromSeconds(9), cancel);
+            if (!result.Ok) throw new InvalidOperationException(result.Detail.Length == 0 ? "The microphone test did not complete." : result.Detail);
+            return result.Level;
+        }
+        finally
+        {
+            Command("mic_test_stop");
+            _micTest = null;
+            _micTestLevel = null;
+        }
     }
 
     public void CheckForUpdates() => Command("check_updates");

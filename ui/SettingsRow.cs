@@ -90,7 +90,42 @@ public sealed class SettingsGroup : StackPanel
 {
     private readonly HashSet<SettingsRow> _watched = new();
 
-    public SettingsGroup() => Loaded += (_, _) => Refresh();
+        private readonly UISettingsWatcher _motion = new();
+    public static readonly DependencyProperty HoverBrushProperty = DependencyProperty.Register(
+        nameof(HoverBrush), typeof(Microsoft.UI.Xaml.Media.Brush), typeof(SettingsGroup), new PropertyMetadata(null));
+    public Microsoft.UI.Xaml.Media.Brush HoverBrush
+    {
+        get => (Microsoft.UI.Xaml.Media.Brush)GetValue(HoverBrushProperty);
+        set => SetValue(HoverBrushProperty, value);
+    }
+
+    public SettingsGroup()
+    {
+        Loaded += (_, _) => Refresh();
+        PointerEntered += (_, e) =>
+        {
+            if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse || HoverBrush == null) return;
+            EnableHoverMotion();
+            Background = HoverBrush;
+        };
+        PointerExited += (_, _) => Rest();
+        PointerCanceled += (_, _) => Rest();
+        PointerCaptureLost += (_, _) => Rest();
+        ActualThemeChanged += (_, _) => Rest();
+        Unloaded += (_, _) => ClearValue(BackgroundProperty);
+    }
+
+    private void EnableHoverMotion()
+    {
+        BackgroundTransition = _motion.AnimationsEnabled
+            ? new BrushTransition { Duration = TimeSpan.FromMilliseconds(150) } : null;
+    }
+
+    private void Rest()
+    {
+        EnableHoverMotion();
+        ClearValue(BackgroundProperty);
+    }
 
     public void Refresh()
     {

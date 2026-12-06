@@ -372,11 +372,11 @@ class App:
             on_state=self.bridge.engine_state.emit,
             on_gpu_status=self.bridge.gpu_status.emit,
         )
-        # With DICTATE_WINUI=1 and ui\DictateUI.exe present, the WinUI program draws the
+        # With ui\DictateUI.exe present, the WinUI program normally draws the
         # activity bar, owns the tray icon and shows Settings; these stand-ins forward
         # to it (ui_shell.py). If it cannot start, _fallback_to_builtin_ui() swaps in the
         # built-in bar and tray, so there is always one of each.
-        self._ui_mode = ui_bridge.winui_requested(interface=self.settings.interface) and ui_bridge.find_ui_exe() is not None
+        self._ui_mode = ui_bridge.winui_requested() and ui_bridge.find_ui_exe() is not None
         self._shell = ui_shell.ShellChannel()
         self.bar = ui_shell.RemoteBar(self.settings, self._shell) if self._ui_mode else Bar(self.settings)
         self.theme_watcher.changed.connect(self._on_theme_changed)
@@ -742,7 +742,11 @@ class App:
         # in between and would otherwise steal the bar back to "loading"
         # before the listening state ever became visible.
         self._dictation_active = True
-        self.bar.set_state("listening")
+        if isinstance(self.bar, ui_shell.RemoteBar):
+            target = getattr(self, "_capture_target", None)
+            self.bar.set_state("listening", anchor_hwnd=target[0] if target else None)
+        else:
+            self.bar.set_state("listening")
         self.meter.reset()
         try:
             self.mic.start()
@@ -1027,7 +1031,7 @@ class App:
         self.settings_window.raise_()
         self.settings_window.activateWindow()
 
-    # --- the WinUI program (opt-in: DICTATE_WINUI=1) owns the bar, the tray and Settings ---
+    # --- the WinUI program owns the bar, the tray and Settings ---
 
     def _build_remote_tray(self) -> None:
         """The icon and menu live in the WinUI program; these carry the same entries."""
@@ -1281,26 +1285,6 @@ class App:
         if ducker is not None:
             ducker.update_settings(settings)
         self._refresh_tray_update_indicator()
-        if settings.interface != old.interface:
-            QTimer.singleShot(0, self._restart_for_interface)
-
-    def _restart_for_interface(self) -> None:
-        """Start a successor that waits for this process to release the mutex."""
-        args = [arg for arg in sys.argv[1:] if arg not in ("--winui", "--builtin-ui")]
-        if getattr(sys, "frozen", False):
-            command = [sys.executable, *args]
-        else:
-            command = [sys.executable, str(Path(__file__).resolve()), *args]
-        environment = os.environ.copy()
-        environment.pop("DICTATE_WINUI", None)
-        environment["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-        try:
-            subprocess.Popen(command + ["--restart-parent", str(os.getpid())], env=environment,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        except OSError as exc:
-            self._notify(f"Could not restart Dictate: {exc}", tone="error")
-            return
-        self._quit()
 
     # --- undoing a paste ---
 
@@ -1604,7 +1588,7 @@ class App:
         return self.qt.exec()
 
 
-def main() -> int:
+def wait_for_restart_parent() -> bool:
     if "--restart-parent" in sys.argv:
         index = sys.argv.index("--restart-parent")
         try:
@@ -1621,9 +1605,15 @@ def main() -> int:
                 result = kernel.WaitForSingleObject(handle, 30000)
                 kernel.CloseHandle(handle)
                 if result != WAIT_OBJECT_0:
-                    return 1
+                    return False
         except (ValueError, IndexError, OSError):
-            return 1
+            return False
+    return True
+
+
+def main() -> int:
+    if not wait_for_restart_parent():
+        return 1
     if already_running():
         _signal_running_notice()
         print("[dictate] already running")

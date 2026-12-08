@@ -4,9 +4,9 @@
 
 [Download the Windows beta](https://github.com/PLEXFX/dictate/releases/tag/v1.6.0-beta1) · [All releases](https://github.com/PLEXFX/dictate/releases) · [Report an issue](https://github.com/PLEXFX/dictate/issues)
 
-![Illustrated demo: the Dictate waveform appears while F9 is held, changes when the key is released, then the sentence “Send the gallery link on Friday” appears in an example notes editor.](docs/media/hold-speak-release.gif)
+![Recreated Windows demo: hold F9 to see the Dictate waveform above the taskbar, then release to paste a sample sentence into Notepad and see the Inserted confirmation.](docs/media/hold-speak-release.gif)
 
-*Illustrated demo with sample text. All visuals below are recreations, not screenshots or recordings.*
+*The visuals are recreations of the Windows app using sample data, not screenshots or recordings.*
 
 ## Get started
 

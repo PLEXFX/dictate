@@ -1,107 +1,53 @@
 # Dictate
 
-> A local, push-to-talk transcription tool that feels at home on Windows 11.
+**Hold a key, speak, and keep typing.** Dictate turns your voice into text in the app you're already using. It runs on your Windows 11 PC without an account or a cloud transcription service.
 
-[![Latest beta](https://img.shields.io/github/v/release/PLEXFX/dictate?include_prereleases&label=beta&color=0078D4)](https://github.com/PLEXFX/dictate/releases) [![Platform](https://img.shields.io/badge/platform-Windows%2011-0078D4)](https://www.microsoft.com/windows/windows-11) [![License](https://img.shields.io/badge/license-MIT-107C10)](LICENSE)
+[Download the Windows beta](https://github.com/PLEXFX/dictate/releases/tag/v1.6.0-beta1) · [All releases](https://github.com/PLEXFX/dictate/releases) · [Report an issue](https://github.com/PLEXFX/dictate/issues)
 
-Hold a key anywhere in Windows, speak, and release. Dictate transcribes on your PC and inserts the result wherever your cursor is—no account, no cloud transcription service, and no transcript history.
+![Illustrated demo: the Dictate waveform appears while F9 is held, changes when the key is released, then the sentence “Send the gallery link on Friday” appears in an example notes editor.](docs/media/hold-speak-release.gif)
 
-Dictate is currently a **public beta**. It is built for everyday use, but behavior, settings, and installer details may change as it matures. Please report rough edges through [GitHub Issues](https://github.com/PLEXFX/dictate/issues).
-
-## What it feels like
-
-Dictate lives quietly in the system tray. While you speak, a small Windows 11-style activity bar appears above the taskbar using your system accent color. Its waveform gives immediate feedback without covering what you are working on. Settings use a familiar Windows-style navigation rail, automatic saving, light/dark surfaces, and plain-language controls.
-
-## Windows 11, at a glance
-
-| Dictation settings | Updates, on your terms |
-| --- | --- |
-| ![Dictate Settings in dark mode, showing microphone, hold-to-talk, dictation, and startup controls](docs/images/dictate-settings-dark.png) | ![Dictate Updates page in dark mode, showing automatic update preferences and a Check for updates button](docs/images/dictate-updates-dark.png) |
-
-<p align="center">
-  <img src="docs/images/dictate-activity-bar.png" alt="Dictate's compact blue waveform activity bar above the Windows taskbar" width="448">
-</p>
-
-<p align="center"><em>Quiet when idle. Clear while listening. Out of the way when you are done.</em></p>
+*Illustrated demo with sample text. All visuals below are recreations, not screenshots or recordings.*
 
 ## Get started
 
-1. Download the latest `Dictate-Setup-*.exe` from [Releases](https://github.com/PLEXFX/dictate/releases).
-2. Run Setup and choose whether to enable optional NVIDIA GPU acceleration.
-3. Open Dictate from Start. On first launch, choose a microphone and follow the short welcome flow.
-4. Hold `F9`, speak, then release—the text is pasted into the focused app.
+1. Open the [beta release](https://github.com/PLEXFX/dictate/releases/tag/v1.6.0-beta1) and download **Dictate-Setup-1.6.0-beta1.exe** from Assets. You don't need to install Python.
+2. Run the installer, open **Dictate** from Start, and choose your microphone in the welcome screen. If needed, let the speech model download before your first dictation.
+3. Click in a text field, hold **F9**, speak, then release. The activity bar appears above the taskbar on the display where you start dictating. When Dictate finishes, it pastes the text into your app.
 
-There is no Python or manual setup required for the installer. Dictate bundles its speech engine and runs it in the same process as the Windows app.
+**Windows warning:** The beta installer is unsigned. Windows may warn about an unrecognized publisher. Only download the installer from this repository's official Releases page.
 
-> **Windows SmartScreen:** Dictate is not code-signed yet, so Windows may show an “unrecognized publisher” warning on first install. Select **More info** → **Run anyway** only after downloading from this repository’s official Releases page.
+| Do this | How |
+| --- | --- |
+| Dictate a quick thought | Hold **F9** to talk, then release to paste. |
+| Speak without holding the key | Tap **F9** to keep recording, then tap it again to finish. **Esc** cancels. This uses the **Tap to keep recording** option. |
+| Open Settings | Click the Dictate tray icon or press **Ctrl + Alt + D**. |
 
-## Everyday controls
+## Make it yours
 
-| Action | Default | Result |
-| --- | --- | --- |
-| Dictate | Hold `F9` | Record while held; release to transcribe and paste |
-| Longer dictation | Tap `F9` | Lock recording on; tap again to finish or `Esc` to cancel |
-| Open Settings | `Ctrl` + `Alt` + `D` | Adjust microphone, shortcuts, appearance, updates, and privacy |
-| Tray icon | Left/right click | Open Settings or access quick actions such as copy, undo, unload, and quit |
+Pick and test a microphone, change the talk key, or add names and unfamiliar words for Dictate to recognize. **Lower other audio** turns down sound from other apps while you speak. It starts on for new setups; an upgrade preserves your choice.
 
-Dictate automatically adds one separating space after an inserted result. **Undo last dictation** is deliberately cautious: it only acts when the app can be confident it will undo its own most recent insertion.
+![Illustrated Dictation settings with a microphone selector, Test microphone button, F9 binding, and toggles for tap-to-record and lowering other audio.](docs/media/dictation-settings.png)
 
-## Local by design
+![Illustrated animation switching between the Dictation and Updates pages from the Settings sidebar.](docs/media/settings-navigation.gif)
 
-- Microphone audio and dictated text stay on your device.
-- Dictate does not save recordings or maintain a transcript history.
-- Speech models download locally on first use. Optional GPU runtime files download only if you choose GPU acceleration.
-- Update checks contact the official GitHub repository only when enabled.
+## Updates on your terms
 
-Read the full [privacy statement](PRIVACY.md).
+With **Check automatically** on, Dictate checks GitHub at startup and every 24 hours while it runs. A brief notice tells you when a new version is available. You choose when to download it and when to restart to install it. You can also check manually in **Settings > Updates**.
 
-## Thoughtful Windows 11 details
+![Illustrated Updates page showing Check for updates, Check automatically, and View release notes.](docs/media/update-settings.png)
 
-- A compact, system-accent activity bar above the taskbar—smooth feedback, no distracting main window.
-- Familiar Settings pages for Dictation, Activity bar, Appearance, Updates, and Privacy, with Fluent navigation icons, responsive rows, and deeper tools that stay inside the Settings window.
-- Light/dark appearance with Windows Acrylic when transparency effects are enabled.
-- Configurable keyboard or mouse hold-to-talk shortcuts, microphone selection, sleep behavior, sounds, and startup.
-- Background update checks with a visible, user-initiated download and verified installer before restart.
-- CPU-first operation; optional NVIDIA GPU acceleration for faster long-form dictation.
+**What's new in 1.6:** The speech engine, Settings, and activity bar run in one Windows process. The bar follows the display where you start recording, and first-run setup now uses native Windows controls. [Read the release notes](https://github.com/PLEXFX/dictate/releases/tag/v1.6.0-beta1) or see the [full changelog](CHANGELOG.md).
 
-## Updates and beta releases
+## Privacy and system requirements
 
-Dictate checks GitHub for updates at launch and every 24 hours while it is running. It never installs or restarts without your action: when an update is available, choose it from the activity bar or Settings; after the installer is downloaded and verified, choose the orange **Restart Dictate** action.
+- **Windows 11.** Dictate can transcribe on the CPU. Compatible NVIDIA graphics can use optional GPU acceleration.
+- **Voice and text stay on your PC.** Dictate does not save recordings or keep a transcript history. It uses the Windows clipboard briefly to paste and tries to restore the previous contents.
+- **Downloads are separate from dictation.** The installer, speech model, optional GPU components, and update checks may use the internet. Dictate does not send microphone audio or dictated text to those services.
 
-Every release has notes in [CHANGELOG.md](CHANGELOG.md). [**v1.6.0-beta1**](https://github.com/PLEXFX/dictate/releases/tag/v1.6.0-beta1) puts the Windows app and speech engine in one process, removes the legacy interface picker, and keeps the activity bar on the display where you start dictating.
-
-## Run from source
-
-Dictate targets Windows 11 and Python 3.12. [uv](https://docs.astral.sh/uv/) is required for local development.
-
-```powershell
-uv venv --python 3.12 .venv
-uv pip install --python .venv\Scripts\python.exe -r pyproject.toml
-.\run-dictate-debug.bat
-```
-
-Use `run-dictate.bat` for normal tray operation. `run-dictate-debug.bat` keeps a diagnostic console open and supports `help` for useful local commands.
-
-Run the test suite with:
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-```
+See the [privacy statement](PRIVACY.md) for details.
 
 ## Contributing
 
-Bug reports, usability feedback, and small focused improvements are welcome during beta. Start with [CONTRIBUTING.md](CONTRIBUTING.md), search existing issues before opening a new one, and keep proposals grounded in the app’s [Windows 11 design direction](DESIGN.md).
-
-For security-sensitive reports, please follow [SECURITY.md](SECURITY.md) rather than opening a public issue.
-
-## Project notes
-
-- Dictate uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) on CTranslate2 rather than PyTorch.
-- The default `small.en` model balances accuracy and responsiveness; additional model and processing choices live in **Advanced settings**.
-- Model files live under `%APPDATA%\dictate\models`, separate from the source folder.
-- GPU support is optional. If it is not installed, Dictate safely stays on CPU.
-- NOTE: Some older version may not update or see updates due to broken functionality, From doing performance and optimization tweaks. 
-
-## License
+See [CONTRIBUTING.md](CONTRIBUTING.md) for bug reports and source setup, and [the build guide](https://github.com/PLEXFX/dictate/blob/main/installer/BUILD.md) for packaging. Use [SECURITY.md](SECURITY.md) to report a security issue privately.
 
 Dictate is available under the [MIT License](LICENSE).

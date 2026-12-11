@@ -7,6 +7,13 @@ and [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.1-beta1] - 2026-12-11
+
+### Security
+
+- Updated the certificate bundle used for model downloads, the model-cache file lock,
+  and the bundled audio decoder. Transcription still runs on your PC.
+
 ## [1.6.0-beta1] - 2026-12-06
 
 ### Changed

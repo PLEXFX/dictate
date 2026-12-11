@@ -1,14 +1,18 @@
 """Packaging: the WinUI program rides in the installer, the versions agree, and the engine finds it once installed."""
 
+import json
 import os
 import re
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from packaging.version import Version
 
 import ui_bridge
 from version import VERSION
@@ -37,6 +41,25 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(csproj.group(1), VERSION, "ui\\DictateUI.csproj <Version> must match version.py")
         # uv.lock writes the PEP 440 form: 1.4.3-beta1 becomes 1.4.3b1
         self.assertEqual(lock.group(1), VERSION.replace("-beta", "b"))
+
+
+class SecurityRuntimeDependencyTests(unittest.TestCase):
+    def test_patched_download_dependencies_are_pinned_and_staged(self):
+        requirements = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+        runtime = json.loads((ROOT / "installer" / "standalone-runtime.json").read_text(encoding="utf-8"))
+        versions = {package["name"]: package["version"] for package in lock["package"]}
+        floors = {"av": "18.1.1", "certifi": "2026.10.18", "filelock": "4.5.0"}
+        for package, floor in floors.items():
+            with self.subTest(package=package):
+                version = versions[package]
+                self.assertGreaterEqual(Version(version), Version(floor))
+                self.assertIn(f"{package}=={version}", requirements["project"]["dependencies"])
+                expected = f"{package}-{version}.dist-info"
+                for section_name in ("distributions", "python_modules"):
+                    matching = [name for name in runtime[section_name]
+                                if name.startswith(f"{package}-") and name.endswith(".dist-info")]
+                    self.assertEqual(matching, [expected])
 
 
 class InstallerShipsTheProgramTests(unittest.TestCase):

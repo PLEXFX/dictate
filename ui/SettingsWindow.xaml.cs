@@ -360,6 +360,18 @@ public sealed partial class SettingsWindow : Window
             await WhatsNewDialog.ShowAsync(Root, presented);
     }
 
+    internal void ShowQuietUpdateNotice(string version)
+    {
+        QuietUpdateNotice.Title = $"Updated to {version}";
+        QuietUpdateNotice.IsOpen = true;
+    }
+
+    private async void OnQuietUpdateNotes(object sender, RoutedEventArgs e)
+    {
+        QuietUpdateNotice.IsOpen = false;
+        await WhatsNewDialog.ShowAsync(Root);
+    }
+
     private async void OnWhatsNew(object sender, RoutedEventArgs e) => await WhatsNewDialog.ShowAsync(Root);
 
     private async void OnGitHub(object sender, RoutedEventArgs e) =>

@@ -25,6 +25,7 @@ public sealed class PipeLink : IEngineLink
     public EngineStatus Status { get; } = new();
     public string Version { get; private set; } = "";
     public string WhatsNewNotes { get; private set; } = "";
+    internal bool QuietUpdatePending { get; private set; }
 
     public event Action StatusChanged;
     public event Action SettingsChanged;
@@ -146,6 +147,7 @@ public sealed class PipeLink : IEngineLink
         ApplyStatus(hello.GetProperty("status"));
         if (hello.TryGetProperty("shell", out var shell) && shell.ValueKind == JsonValueKind.Object)
         {
+            QuietUpdatePending = Flag(shell, "quiet_update_pending");
             if (shell.TryGetProperty("tray", out var tray) && tray.ValueKind == JsonValueKind.Object) Tray = ReadTray(tray);
             if (shell.TryGetProperty("bar", out var bar) && bar.ValueKind == JsonValueKind.Object) BarDark = Flag(bar, "dark");
         }
@@ -230,6 +232,11 @@ public sealed class PipeLink : IEngineLink
     }
 
     internal void CompleteOnboarding(string device) => Send(new { type = "complete_onboarding", device });
+    internal void QuietUpdateNoticePresented()
+    {
+        QuietUpdatePending = false;
+        Command("quiet_update_notice_presented");
+    }
     internal void UpdateDialogPresented() => Command("update_dialog_presented");
 
     private void Command(string type) => Send(new { type });

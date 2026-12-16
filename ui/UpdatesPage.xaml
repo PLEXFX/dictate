@@ -35,8 +35,13 @@
 
                 <TextBlock Text="Update Settings" Style="{StaticResource SectionStyle}" />
                 <local:SettingsGroup>
-                    <local:SettingsRow Title="Check automatically" Description="Check at startup and every 24 hours while Dictate keeps running.">
-                        <ToggleSwitch x:Name="AutoToggle" AutomationProperties.Name="Check automatically" Toggled="OnAutoToggled" />
+                    <local:SettingsRow Title="Update mode" Description="Automatic installs on tray Quit and shows the new version on next launch.">
+                        <ComboBox x:Name="ModeBox" AutomationProperties.Name="Update mode" SelectionChanged="OnModeChanged">
+                            <ComboBoxItem Content="Automatic" Tag="automatic" />
+                            <ComboBoxItem Content="Download only" Tag="download" />
+                            <ComboBoxItem Content="Manual" Tag="manual" />
+                            <ComboBoxItem Content="Off" Tag="off" />
+                        </ComboBox>
                     </local:SettingsRow>
                     <local:SettingsRow x:Name="NotesRow" Title="What's new">
                         <Button Content="View release notes" AutomationProperties.Name="View release notes" Click="OnNotes" />

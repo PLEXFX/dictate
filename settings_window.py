@@ -2663,8 +2663,20 @@ class SettingsWindow(QWidget):
         updates_header.setProperty("role", "section")
         col.addWidget(updates_header)
         self.updates_header = updates_header
-        self.auto_update_check = ToggleSwitch(self._settings.auto_update_enabled)
-        self.auto_update_check.toggled.connect(self._queue_save)
+        class UpdateModeBox(QComboBox):
+            def isChecked(self):
+                return self.currentData() != "off"
+
+            def setChecked(self, enabled):
+                self.setCurrentIndex(self.findData("manual" if enabled else "off"))
+
+        self.auto_update_check = UpdateModeBox()
+        for label, mode in (("Automatic", "automatic"), ("Download only", "download"),
+                            ("Manual", "manual"), ("Off", "off")):
+            self.auto_update_check.addItem(label, mode)
+        selected = self._settings.update_mode if self._settings.auto_update_enabled else "off"
+        self.auto_update_check.setCurrentIndex(self.auto_update_check.findData(selected))
+        self.auto_update_check.currentIndexChanged.connect(self._queue_save)
         self.update_btn = QPushButton("Check for updates")
         self.update_btn.setObjectName("apply")
         self.update_btn.setProperty("updateState", "default")
@@ -2688,8 +2700,8 @@ class SettingsWindow(QWidget):
         self.updates_group.setProperty("updateStatus", True)
 
         auto_update_row = _card(
-            "Check automatically",
-            "Check at startup and every 24 hours while Dictate keeps running.",
+            "Update mode",
+            "Automatic checks on launch and installs when you quit from the tray.",
             self.auto_update_check,
         )
         self.updates_whats_new_btn = QPushButton("View release notes")
@@ -2702,7 +2714,7 @@ class SettingsWindow(QWidget):
         )
         update_source_row = _text_row(
             "Download and install",
-            "Downloads only when you choose. Restart to install.",
+            "Download only: install when you choose. Manual: check yourself. Off: no updates.",
         )
         self.update_details_group = _settings_group(
             auto_update_row, whats_new_row, update_source_row
@@ -3402,6 +3414,7 @@ class SettingsWindow(QWidget):
             bar_linger_ms=self.linger_slider.value(),
             start_with_windows=self.startup_check.isChecked(),
             auto_update_enabled=self.auto_update_check.isChecked(),
+            update_mode=self.auto_update_check.currentData(),
             system_notifications_enabled=self.system_notifications_check.isChecked(),
             theme_mode=self.theme_box.currentData(),
         ).clamped()
@@ -3477,7 +3490,8 @@ class SettingsWindow(QWidget):
         self.margin_slider.setValue(s.bar_margin)
         self.linger_slider.setValue(s.bar_linger_ms)
         self.startup_check.setChecked(s.start_with_windows)
-        self.auto_update_check.setChecked(s.auto_update_enabled)
+        selected = s.update_mode if s.auto_update_enabled else "off"
+        self.auto_update_check.setCurrentIndex(self.auto_update_check.findData(selected))
         self.system_notifications_check.setChecked(s.system_notifications_enabled)
         self.theme_box.setCurrentIndex(max(0, self.theme_box.findData(s.theme_mode)))
         self._loading = False

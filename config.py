@@ -167,6 +167,7 @@ class Settings:
     duck_other_audio: bool = True
 
     # --- updates ---
+    update_mode: str = "automatic"
     auto_update_enabled: bool = True  # periodically check GitHub for a new release
 
     # --- notifications ---
@@ -218,7 +219,12 @@ class Settings:
         out.tap_to_lock = bool(out.tap_to_lock)
         out.sound_cues = bool(out.sound_cues)
         out.duck_other_audio = bool(out.duck_other_audio)
-        out.auto_update_enabled = bool(out.auto_update_enabled)
+        if out.update_mode not in ("automatic", "download", "manual", "off"):
+            out.update_mode = "manual"
+        # Retain the legacy flag for older clients and disabled configs.
+        if not out.auto_update_enabled:
+            out.update_mode = "off"
+        out.auto_update_enabled = out.update_mode != "off"
         out.system_notifications_enabled = bool(out.system_notifications_enabled)
         out.theme_mode = _as_choice(
             out.theme_mode, {"system", "light", "dark"}, fallback.theme_mode
@@ -250,6 +256,8 @@ def load() -> Settings:
         return Settings()
     if not isinstance(raw, dict):
         return Settings()
+    if "update_mode" not in raw and "auto_update_enabled" in raw:
+        raw["update_mode"] = "manual" if raw["auto_update_enabled"] else "off"
     # Ignore obsolete keys such as the old interface preference.
     known = {f for f in Settings.__dataclass_fields__}
     return Settings(**{k: v for k, v in raw.items() if k in known}).clamped()

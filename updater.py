@@ -1,18 +1,8 @@
-"""Background updater: checks GitHub Releases for a newer Dictate build,
-downloads the installer, and stages it for an explicit restart once verified.
+"""Verified Dictate updater using official GitHub release assets.
 
-The repo is public, so the check is a single unauthenticated GET -- unlike
-server-dashboard's private-repo OAuth flow, there is no token to manage.
-
-Checking and downloading are deliberately two separate steps. ``check_now``
-only ever tells the caller a newer release exists (AVAILABLE) -- it never
-downloads anything on its own, on a timer or otherwise. Downloading only
-starts from an explicit ``start_update()`` call, which main.py wires to a
-person clicking the download notification, never to a background timer.
-Once that download verifies, it is persisted as READY_TO_RESTART. A second,
-explicit restart action revalidates the staged installer before launching it,
-then main.py quits so the existing update splash can own installation and
-relaunch.
+The selected mode controls when checks and downloads start. A downloaded
+installer is revalidated before apply. Compatible releases can apply on tray
+Quit without restarting; the manual restart path still supports legacy builds.
 """
 
 from __future__ import annotations
@@ -26,6 +16,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -144,11 +135,43 @@ def _asset_sha256(asset: object) -> Optional[str]:
     return m.group(1).casefold()
 
 
+def _release_retry_until() -> float:
+    try:
+        return float((_app_data_dir() / "update-retry-at").read_text(encoding="ascii"))
+    except (OSError, ValueError):
+        return 0.0
+
+
+def _save_release_retry(headers) -> None:
+    from email.utils import parsedate_to_datetime
+
+    now = time.time()
+    retry = headers.get("Retry-After", "")
+    try:
+        delay = float(retry)
+    except ValueError:
+        try:
+            delay = parsedate_to_datetime(retry).timestamp() - now
+        except (TypeError, ValueError, OverflowError):
+            try:
+                delay = float(headers.get("X-RateLimit-Reset", "0")) - now
+            except ValueError:
+                delay = 0
+    try:
+        path = _app_data_dir() / "update-retry-at"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(str(now + min(86400, max(60, delay))), encoding="ascii")
+    except OSError:
+        pass
+
+
 def _fetch_latest_release() -> Optional[dict]:
     """The latest GitHub release, or None on any failure -- offline, rate
     limited, malformed response, whatever. An update check must never be
     the thing that breaks a launch.
     """
+    if time.time() < _release_retry_until():
+        return None
     req = urllib.request.Request(
         _API_RELEASES,
         headers={"User-Agent": _USER_AGENT, "Accept": "application/vnd.github+json"},
@@ -156,6 +179,10 @@ def _fetch_latest_release() -> Optional[dict]:
     try:
         with urllib.request.urlopen(req, timeout=_REQUEST_TIMEOUT) as resp:
             releases = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code in (403, 429):
+            _save_release_retry(exc.headers)
+        return None
     except Exception:
         return None
 
@@ -200,6 +227,9 @@ def _fetch_latest_release() -> Optional[dict]:
             "version": version,
             "installer_url": installer_url,
             "installer_name": installer_name,
+            "background_install": _release_asset_url(
+                by_name.get(f"Dictate-Background-Install-v1-{version}-{installer_sha256}.txt")
+            ) == f"https://github.com/{REPO}/releases/download/{data['tag_name']}/Dictate-Background-Install-v1-{version}-{installer_sha256}.txt",
             "installer_size": size,
             "installer_sha256": installer_sha256,
             "release_notes": str(data.get("body") or "").strip()[:_MAX_RELEASE_NOTES_CHARS],
@@ -326,6 +356,7 @@ def _normalise_pending_info(data: object, current_version: str) -> Optional[dict
         "installer_size": size,
         "installer_sha256": digest.casefold(),
         "release_notes": notes[:_MAX_RELEASE_NOTES_CHARS],
+        "background_install": data.get("background_install") is True,
         "installer_path": installer,
     }
 
@@ -354,6 +385,7 @@ def _persist_pending_update(info: dict, verified_installer: Path) -> dict:
     metadata = {
         "version": info["version"],
         "installer_name": info["installer_name"],
+        "background_install": info.get("background_install") is True,
         "installer_size": info["installer_size"],
         "installer_sha256": info["installer_sha256"],
         "release_notes": str(info.get("release_notes") or "")[:_MAX_RELEASE_NOTES_CHARS],
@@ -431,17 +463,42 @@ def _update_notice_path() -> Path:
     return _app_data_dir() / "update-notice.json"
 
 
-def _write_update_notice(version: str, notes: str) -> None:
+def _write_update_notice(version: str, notes: str, *, quiet: bool = False) -> None:
     """Persist public release notes across the updater-triggered restart."""
     path = _update_notice_path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
-            json.dumps({"version": version, "notes": notes[:_MAX_RELEASE_NOTES_CHARS]}),
+            json.dumps({"version": version, "notes": notes[:_MAX_RELEASE_NOTES_CHARS], "quiet": quiet}),
             encoding="utf-8",
         )
     except OSError:
         # The notification is optional; a verified update must still work.
+        pass
+
+
+def quiet_update_notice(version: str) -> tuple[Optional[str], bool]:
+    """Version-bound notes and whether the status-only bar has said it already."""
+    try:
+        data = json.loads(_update_notice_path().read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None, False
+    if not isinstance(data, dict) or data.get("version") != version or not data.get("quiet"):
+        return None, False
+    notes = data.get("notes")
+    return notes if isinstance(notes, str) else "", data.get("bar_seen") is True
+
+
+def mark_quiet_update_bar_seen(version: str) -> None:
+    path = _update_notice_path()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and data.get("version") == version and data.get("quiet"):
+            data["bar_seen"] = True
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data), encoding="utf-8")
+            os.replace(tmp, path)
+    except (OSError, json.JSONDecodeError):
         pass
 
 
@@ -450,10 +507,13 @@ def consume_update_notice(version: str) -> Optional[str]:
     path = _update_notice_path()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        path.unlink(missing_ok=True)
     except (OSError, json.JSONDecodeError):
         return None
     if not isinstance(data, dict) or data.get("version") != version:
+        return None
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
         return None
     notes = data.get("notes")
     return notes if isinstance(notes, str) else ""
@@ -486,14 +546,11 @@ def mark_whats_new_seen(version: str) -> None:
 
 
 class Updater:
-    """Owns the background check cycle, and the download+restart pipeline
-    once a person explicitly asks for it via start_update().
+    """Owns update checks, verified staging, and the installer handoff."""
 
-    UI-agnostic on purpose: main.py wires on_available to the bar's
-    click-to-download notification and on_installing to actually quitting
-    the app, never to anything that downloads or runs the installer without
-    that click.
-    """
+    _mode: Optional[str] = None
+    _pending: Optional[dict] = None
+    _available: Optional[dict] = None
 
     def __init__(
         self,
@@ -507,6 +564,7 @@ class Updater:
         check_interval: float = CHECK_INTERVAL_SECONDS,
         trusted_signer_thumbprint: str = TRUSTED_SIGNER_THUMBPRINT,
         enabled: bool = True,
+        mode: Optional[str] = None,
     ):
         self._on_available = on_available or (lambda version, notes: None)
         self._on_prepare_installing = on_prepare_installing or (lambda: None)
@@ -517,7 +575,9 @@ class Updater:
         self._current_version = current_version
         self._check_interval = check_interval
         self._trusted_signer_thumbprint = trusted_signer_thumbprint
-        self._enabled = enabled
+        self._mode = mode
+        self._enabled = enabled and mode != "off"
+        self.background_transfer = False
         self._status_state = IDLE
         self._status_detail = ""
         self._status_progress: Optional[float] = None
@@ -598,7 +658,7 @@ class Updater:
         self._on_status_change()
 
     def _loop(self) -> None:
-        self.check_now()
+        self.check_now(refresh_pending=self._mode in ("automatic", "download"))
         while not self._stop.wait(self._check_interval):
             self.check_now()
 
@@ -613,11 +673,22 @@ class Updater:
         """
         was_enabled = self._enabled
         self._enabled = enabled
-        if enabled and not was_enabled:
+        if enabled and not was_enabled and self._mode != "manual":
             self.check_now()
 
-    def check_now(self, *, silent: bool = True) -> bool:
-        """Kick off a check in the background. Never downloads anything.
+    def set_mode(self, mode: str) -> None:
+        previous = self._mode
+        self._mode = mode
+        was_enabled = self._enabled
+        self.set_enabled(mode != "off")
+        if was_enabled and previous != mode and mode in ("automatic", "download"):
+            if self._available is not None:
+                self.start_update(background=True)
+            else:
+                self.check_now()
+
+    def check_now(self, *, silent: bool = True, refresh_pending: bool = False) -> bool:
+        """Kick off a check in the background, staging in download modes.
 
         A no-op while checks are turned off in Settings, while a check is
         already running, while a download/install is already running (both
@@ -635,7 +706,7 @@ class Updater:
         the person already has is put back in front of them rather than the
         click appearing to do nothing.
         """
-        if not self._enabled:
+        if not self._enabled or (silent and self._mode == "manual"):
             return False
         if self._available is not None:
             if not silent:
@@ -646,7 +717,7 @@ class Updater:
                     self._available["version"], self._available["release_notes"]
                 )
             return False
-        if self._pending is not None:
+        if self._pending is not None and not refresh_pending:
             if not silent:
                 self._set_status(
                     READY_TO_RESTART,
@@ -685,12 +756,16 @@ class Updater:
                     self._on_error(message)
                 return
             self._last_checked_at = time.time()
+            if self._pending is not None and not is_newer(info["version"], self._pending["version"]):
+                return
             if not is_newer(info["version"], self._current_version):
                 if not silent:
                     self._set_status(
                         UP_TO_DATE, "You're on the latest version", revert_after=3.0
                     )
                     self._on_up_to_date()
+                return
+            if not self._enabled:
                 return
             self._available = info
             print(f"[dictate] update {info['version']} available")
@@ -703,21 +778,21 @@ class Updater:
             # it; without this, a click landing while the background cadence
             # held the lock left the button reading "Checking…" forever.
             self._on_status_change()
+            if self._mode in ("automatic", "download") and self._available is not None:
+                self.start_update(background=True)
 
-    def start_update(self) -> bool:
+    def start_update(self, *, background: bool = False) -> bool:
         """Download, verify, and stage the currently available release.
 
-        Only main.py's click handler for the AVAILABLE notification (bar
-        toast or the Settings button) should ever call this -- never a
-        timer, never automatically after check_now() finds something.
         Returns False as a harmless no-op if there is nothing available or
         a download is already running, so a duplicate click (the bar toast
         and the Settings button both wired to the same Updater) can't start
         two overlapping downloads.
         """
         info = self._available
-        if info is None or not self._busy.acquire(blocking=False):
+        if not self._enabled or info is None or not self._busy.acquire(blocking=False):
             return False
+        self.background_transfer = background
         self._available = None
         if not self._start_worker(self._download_and_prepare, info):
             self._available = info
@@ -727,8 +802,9 @@ class Updater:
     def restart_to_install(self) -> bool:
         """Revalidate and launch the staged installer after an explicit click."""
         info = self._pending
-        if info is None or not self._busy.acquire(blocking=False):
+        if not self._enabled or info is None or not self._busy.acquire(blocking=False):
             return False
+        self.background_transfer = False
         self._set_status(VERIFYING, "Verifying the downloaded update…")
         return self._start_worker(self._verify_and_install, info)
 
@@ -754,7 +830,8 @@ class Updater:
         # start_update() only ever runs from an explicit click, so there is
         # always someone waiting to hear whether it worked.
         self._set_status(ERROR, message, revert_after=8.0)
-        self._on_error(message)
+        if not self.background_transfer:
+            self._on_error(message)
 
     def _download_and_prepare(self, info: dict) -> None:
         try:
@@ -771,6 +848,8 @@ class Updater:
 
             def on_progress(n: int, total: Optional[int]) -> None:
                 nonlocal last_frac, last_emit
+                if self.background_transfer and self._mode not in ("automatic", "download"):
+                    raise ValueError("automatic download was turned off")
                 if not total:
                     return
                 frac = min(1.0, n / total)
@@ -809,6 +888,9 @@ class Updater:
                 return
 
             try:
+                if self.background_transfer and self._mode not in ("automatic", "download"):
+                    shutil.rmtree(tmp_dir, ignore_errors=True)
+                    return
                 self._pending = _persist_pending_update(info, dest)
             except OSError as exc:
                 self._fail("The verified update could not be saved")
@@ -871,6 +953,41 @@ class Updater:
             self._on_installing(info["version"], installer_process.pid)
         finally:
             self._busy.release()
+
+    def apply_after_quit(self) -> bool:
+        """Launch only a release whose installer can wait and never relaunch."""
+        info = self._pending
+        if (self._mode != "automatic" or not self._enabled or not info
+                or not info.get("background_install") or not self._busy.acquire(False)):
+            return False
+        try:
+            dest = Path(info["installer_path"])
+            if (dest.parent.resolve() != _pending_update_dir().resolve()
+                    or dest.stat().st_size != info["installer_size"]
+                    or _sha256(dest) != info["installer_sha256"]):
+                return False
+            if self._trusted_signer_thumbprint and not _verify_authenticode(
+                dest, self._trusted_signer_thumbprint
+            ):
+                return False
+            _write_update_notice(info["version"], info["release_notes"], quiet=True)
+            subprocess.Popen(
+                [str(dest), "/DICTATEBACKGROUND", "/SP-", "/VERYSILENT",
+                 "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCLOSEAPPLICATIONS",
+                 "/NORESTARTAPPLICATIONS"],
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            return True
+        except OSError as exc:
+            print(f"[dictate] could not apply verified background update: {exc}")
+            return False
+        finally:
+            self._busy.release()
+
+    @property
+    def applies_on_quit(self) -> bool:
+        return bool(self._mode == "automatic" and self._enabled and self._pending
+                    and self._pending.get("background_install"))
 
     def shutdown(self) -> None:
         self._stop.set()

@@ -100,7 +100,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "autoupdate"; Description: "Automatically check GitHub for new versions of Dictate"
+Name: "autoupdate"; Description: "Automatically download updates and install them when Dictate quits"
 Name: "gpuaccel"; Description: "Enable GPU acceleration (NVIDIA card detected) - files download during setup so it's ready right away"; Check: NvidiaCardDetected
 
 [Files]
@@ -166,7 +166,7 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Launch Dictate"; Flags: nowait 
 ; A verified in-app update runs Setup silently.  Inno Setup skips the normal
 ; post-install checkbox in that mode, so launch the new version explicitly
 ; and mark it as updated so Dictate can show the release's What's New window.
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--updated"; Flags: nowait skipifnotsilent
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--updated"; Flags: nowait skipifnotsilent; Check: ShouldRelaunchAfterSilentInstall
 #endif
 
 [UninstallDelete]
@@ -187,6 +187,35 @@ Type: filesandordirs; Name: "{app}\_internal\engine"
 ; hundred-MB-to-multi-GB download someone would rather not repeat.
 
 [Code]
+function IsBackgroundInstall: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/DICTATEBACKGROUND') = 0 then
+      Result := True;
+end;
+
+function ShouldRelaunchAfterSilentInstall: Boolean;
+begin
+  Result := not IsBackgroundInstall;
+end;
+
+function InitializeSetup: Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  if not IsBackgroundInstall then Exit;
+  for I := 1 to 120 do
+  begin
+    if not CheckForMutexes('Local\DictateSingleInstance') then Exit;
+    Sleep(500);
+  end;
+  Result := False;
+end;
+
 #ifdef TestRoot
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
@@ -354,7 +383,7 @@ var
   i: Integer;
   IsFreshInstall: Boolean;
 begin
-  if CurStep <> ssPostInstall then
+  if (CurStep <> ssPostInstall) or IsBackgroundInstall then
     Exit;
   ConfigDir := DictateDataDir();
   ConfigFile := ConfigDir + '\settings.json';

@@ -24,6 +24,7 @@ public sealed class Settings
     [JsonPropertyName("vocabulary")] public List<string> Vocabulary { get; set; } = new();
     [JsonPropertyName("sound_cues")] public bool SoundCues { get; set; } = true;
     [JsonPropertyName("duck_other_audio")] public bool DuckOtherAudio { get; set; } = true;
+    [JsonPropertyName("update_mode")] public string UpdateMode { get; set; } = "automatic";
     [JsonPropertyName("auto_update_enabled")] public bool AutoUpdateEnabled { get; set; } = true;
     [JsonPropertyName("system_notifications_enabled")] public bool SystemNotificationsEnabled { get; set; }
     [JsonPropertyName("theme_mode")] public string ThemeMode { get; set; } = "system";

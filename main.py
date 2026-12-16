@@ -407,8 +407,11 @@ class App:
         self._clipboard_restore_timer.setSingleShot(True)
         self._clipboard_restore_timer.timeout.connect(self._restore_recovery_clipboard)
         self._updated_restart = "--updated" in sys.argv
+        quiet_notes, bar_seen = updater_mod.quiet_update_notice(VERSION)
+        self._quiet_update_pending = quiet_notes is not None
+        self._quiet_update_success = self._quiet_update_pending and not bar_seen
         self._update_notice = (
-            updater_mod.consume_update_notice(VERSION) if self._updated_restart else None
+            updater_mod.consume_update_notice(VERSION) if self._updated_restart else quiet_notes
         )
         self._whats_new_notes = (
             self._update_notice
@@ -416,7 +419,7 @@ class App:
             else current_release_notes()
         )
         self._show_whats_new_after_start = self.settings.onboarding_complete and (
-            self._updated_restart or updater_mod.whats_new_is_unseen(VERSION)
+            self._updated_restart or (not self._quiet_update_pending and updater_mod.whats_new_is_unseen(VERSION))
         )
         self._prepared_update_splash: Path | None = None
         # A successful update never comes back to delete its own ~1 GB
@@ -503,6 +506,7 @@ class App:
             on_up_to_date=self.bridge.update_current.emit,
             on_status_change=self.bridge.update_status_changed.emit,
             enabled=self.settings.auto_update_enabled,
+            mode=self.settings.update_mode,
         )
         if self._ui_mode:
             self._start_ui_shell()
@@ -514,6 +518,9 @@ class App:
             self.bar.show_bar()
         if not self.settings.onboarding_complete:
             QTimer.singleShot(0, self._show_first_run)
+        elif self._quiet_update_success:
+            updater_mod.mark_whats_new_seen(VERSION)
+            QTimer.singleShot(300, self._show_quiet_update_notice)
         elif self._show_whats_new_after_start:
             QTimer.singleShot(300, self._show_update_complete)
         else:
@@ -604,7 +611,7 @@ class App:
         menu.addSeparator()
 
         act_quit = QAction("Quit", menu)
-        act_quit.triggered.connect(self._quit)
+        act_quit.triggered.connect(self._user_quit)
         menu.addAction(act_quit)
 
         self.tray.setContextMenu(menu)
@@ -1053,7 +1060,7 @@ class App:
         )
         self.act_check_update.triggered.connect(self._check_for_updates)
         act_quit = self.tray.add_action("quit", "Quit")
-        act_quit.triggered.connect(self._quit)
+        act_quit.triggered.connect(self._user_quit)
 
     def _start_ui_shell(self) -> None:
         """Start the WinUI program and wait for it. Any failure swaps in the built-in bar and tray."""
@@ -1141,7 +1148,10 @@ class App:
             self._settings_pending = True  # sent the moment the window connects
 
     def _shell_snapshot(self) -> dict:
-        return {"tray": self.tray.snapshot(), "bar": self.bar.snapshot()}
+        snapshot = {"tray": self.tray.snapshot(), "bar": self.bar.snapshot()}
+        if getattr(self, "_quiet_update_pending", False):
+            snapshot["quiet_update_pending"] = True
+        return snapshot
 
     def _ui_host(self) -> ui_bridge.UiHost:
         return ui_bridge.UiHost(
@@ -1239,6 +1249,14 @@ class App:
             icon = QSystemTrayIcon.Warning if tone == "error" else QSystemTrayIcon.Information
             self.tray.showMessage(APP_NAME, text, icon, duration_ms)
 
+    def _show_quiet_update_notice(self) -> None:
+        if self._dictation_active or self._ptt_preload_pending:
+            QTimer.singleShot(750, self._show_quiet_update_notice)
+            return
+        text = f"Updated to {VERSION}"
+        self.bar.notify(text, tone="success")
+        updater_mod.mark_quiet_update_bar_seen(VERSION)
+
     def _show_ready_notice(self) -> None:
         key = hotkeys_mod.format_combo(self.settings.ptt_key)
         self._notify(f"Ready. Hold {key} to talk.", tone="success")
@@ -1265,6 +1283,8 @@ class App:
             self._reload_pending = True
         self.settings = settings
         self._apply_appearance()
+        if settings.update_mode != old.update_mode:
+            self.updater.set_mode(settings.update_mode)
         if settings.auto_update_enabled != old.auto_update_enabled:
             self.updater.set_enabled(settings.auto_update_enabled)
             self.act_check_update.setEnabled(settings.auto_update_enabled)
@@ -1478,6 +1498,7 @@ class App:
         if self.settings_window is not None:
             self.settings_window.hide()
         self._launch_update_splash(installer_pid)
+        self._manual_update_quit = True
         self._quit()
 
     def _launch_update_splash(self, installer_pid: int) -> None:
@@ -1532,6 +1553,8 @@ class App:
             self.settings_window.refresh_status()
         if self._dictation_active or self._ptt_preload_pending:
             return
+        if getattr(self.updater, "background_transfer", False) is True:
+            return
         state, detail, progress = self.updater.last_status
         busy = (
             updater_mod.CHECKING,
@@ -1558,6 +1581,10 @@ class App:
         elif self._update_showing:
             self._update_showing = False
 
+    def _user_quit(self) -> None:
+        self._requested_quiet_apply = True
+        self._quit()
+
     def _quit(self) -> None:
         # First, before anything slow: an installer closing the WinUI program must not make us start it again.
         self._quitting = True
@@ -1572,8 +1599,12 @@ class App:
         if running_notice_handle and _kernel32 is not None:
             _kernel32.CloseHandle(running_notice_handle)
             self._running_notice_handle = None
-        self._close_winui()
         self.tray.hide()
+        # The installed WinUI host exits the process on the pipe's quit
+        # message. Arm Setup first; it waits for our process mutex to leave.
+        if getattr(sys, "frozen", False) and getattr(self, "_requested_quiet_apply", False):
+            self.updater.apply_after_quit()
+        self._close_winui()
         self.qt.quit()
 
     def run(self) -> int:

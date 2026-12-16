@@ -11,8 +11,8 @@ public sealed partial class UpdatesPage : Page
     public UpdatesPage()
     {
         InitializeComponent();
-        AutoToggle.IsOn = App.Link.Settings.AutoUpdateEnabled;
-        InstallPolicy.Description = App.FullReview ? "This test build checks for updates but never installs them." : "Downloads only when you choose. Restart to install."; NotesRow.Description = $"Read the changes included with Dictate {App.Link.Version}.";
+        LoadMode();
+        InstallPolicy.Description = App.FullReview ? "This test build checks for updates but never installs them." : "Download only: install when you choose. Manual: check yourself. Off: no updates."; NotesRow.Description = $"Read the changes included with Dictate {App.Link.Version}.";
         _loading = false;
         Loaded += (_, _) =>
         {
@@ -28,7 +28,7 @@ public sealed partial class UpdatesPage : Page
     private void OnSettingsChanged()
     {
         _loading = true;
-        AutoToggle.IsOn = App.Link.Settings.AutoUpdateEnabled;
+        LoadMode();
         _loading = false;
         ApplyStatus();
     }
@@ -38,10 +38,10 @@ public sealed partial class UpdatesPage : Page
     private void ApplyStatus()
     {
         var st = App.Link.Status;
-        bool autoOn = AutoToggle.IsOn;
+        bool autoOn = App.Link.Settings.AutoUpdateEnabled;
         bool busy = st.Update is UpdateState.Checking or UpdateState.Downloading or UpdateState.Verifying or UpdateState.Installing;
         bool actionable = st.Update is UpdateState.Available or UpdateState.ReadyToRestart;
-        UpdateButton.IsEnabled = App.FullReview && actionable ? false : actionable || (autoOn && !busy);
+        UpdateButton.IsEnabled = autoOn && !busy && !(App.FullReview && actionable);
 
         StatusRow.Title = st.Update switch
         {
@@ -53,7 +53,7 @@ public sealed partial class UpdatesPage : Page
             UpdateState.Verifying => "Verifying update",
             UpdateState.Installing => "Restarting Dictate",
             UpdateState.Error => "Update needs attention",
-            _ => !autoOn ? "Automatic checks off" : st.LastChecked.HasValue ? "No update available" : "Not checked yet",
+            _ => !autoOn ? "Updates off" : st.LastChecked.HasValue ? "No update available" : "Not checked yet",
         };
 
         UpdateButton.Content = st.Update switch
@@ -77,7 +77,7 @@ public sealed partial class UpdatesPage : Page
             UpdateState.Verifying => "Checking the installer before restart.",
             UpdateState.Installing => "Dictate is closing to install the update.",
             UpdateState.Error => st.UpdateDetail.Length > 0 ? st.UpdateDetail : "The update could not be completed.",
-            _ => !autoOn ? "Dictate won't check GitHub automatically." : st.LastChecked.HasValue ? "The last check did not find a newer release." : "Dictate checks GitHub for new releases.",
+            _ => !autoOn ? "Dictate won't check GitHub automatically." : st.LastChecked.HasValue ? "The last check did not find a newer release." : "Check for new releases in Settings.",
         };
 
         UpdateBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
@@ -134,10 +134,22 @@ public sealed partial class UpdatesPage : Page
         }
     }
 
-    private void OnAutoToggled(object sender, RoutedEventArgs e)
+    private void LoadMode()
     {
-        if (_loading) return;
-        App.Link.Settings.AutoUpdateEnabled = AutoToggle.IsOn;
+        string mode = App.Link.Settings.AutoUpdateEnabled ? App.Link.Settings.UpdateMode : "off";
+        for (int i = 0; i < ModeBox.Items.Count; i++)
+            if (ModeBox.Items[i] is ComboBoxItem item && item.Tag is string tag && tag == mode)
+            {
+                ModeBox.SelectedIndex = i;
+                break;
+            }
+    }
+
+    private void OnModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || ModeBox.SelectedItem is not ComboBoxItem item || item.Tag is not string mode) return;
+        App.Link.Settings.UpdateMode = mode;
+        App.Link.Settings.AutoUpdateEnabled = mode != "off";
         App.QueueSave();
         ApplyStatus();
     }

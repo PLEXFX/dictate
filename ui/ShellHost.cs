@@ -56,6 +56,11 @@ internal sealed class ShellHost
         _settings = new SettingsWindow(exitOnClose: _demo);
         _settings.Closed += (_, _) => _settings = null;
         _settings.Activate();
+        if (_link is PipeLink pipe && pipe.QuietUpdatePending)
+        {
+            _settings.ShowQuietUpdateNotice(pipe.Version);
+            pipe.QuietUpdateNoticePresented();
+        }
     }
 
     private async void ShowOnboarding()

@@ -96,5 +96,14 @@
 
             <Frame x:Name="ContentFrame" Background="{ThemeResource LayerFillColorDefaultBrush}" />
         </NavigationView>
+        <InfoBar Grid.Row="1" x:Name="QuietUpdateNotice"
+                 HorizontalAlignment="Right" VerticalAlignment="Top"
+                 Margin="12" MaxWidth="500" IsOpen="False" IsClosable="True"
+                 Severity="Success">
+            <InfoBar.ActionButton>
+                <Button Content="What's new" AutomationProperties.Name="What's new in this update"
+                        Click="OnQuietUpdateNotes" />
+            </InfoBar.ActionButton>
+        </InfoBar>
     </Grid>
 </Window>

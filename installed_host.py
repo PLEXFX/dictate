@@ -54,7 +54,8 @@ def _run(pipe, isolated):
         main.UPDATED_WINDOW_READY_EVENT += "-" + suffix
         startup.is_enabled = lambda: False
         startup.set_enabled = lambda enabled: None
-        updater.Updater.start_update = lambda self: False
+        updater.Updater.start_update = lambda self, **kwargs: False
+        updater.Updater.apply_after_quit = lambda self: False
         updater.Updater.restart_to_install = lambda self: False
     if not main.wait_for_restart_parent():
         os._exit(1)
@@ -105,6 +106,11 @@ def _run(pipe, isolated):
             super().__init__(app._ui_host())
             self.app = app
         def _handle(self, msg):
+            if msg.get("type") == "quiet_update_notice_presented":
+                if self.app._quiet_update_pending:
+                    self.app._quiet_update_pending = False
+                    updater.consume_update_notice(main.VERSION)
+                return []
             if msg.get("type") == "mic_test_start":
                 return self.app._start_mic_test(msg.get("device"))
             if msg.get("type") == "mic_test_stop":
@@ -133,6 +139,8 @@ def _run(pipe, isolated):
 
         def _on_update_available(self, version, notes):
             super()._on_update_available(version, notes)
+            if self.settings.update_mode in ("automatic", "download", "off"):
+                return
             if version not in self._shown_update_toasts:
                 self._pending_update_toast = version
                 self._queue_update_toast()

@@ -17,3 +17,17 @@ retains installed CUDA files, and removes the old companion UI on upgrade.
 Never publish a package made with `TestRoot` or a payload containing
 `Dictate-isolated-test.marker`. The legacy main PyInstaller target is not a
 release installer input.
+
+
+After building the **production** installer (not TestRoot), generate its
+background-update capability marker. The marker filename is bound to the
+exact version and installer SHA-256. Upload it to the same GitHub release
+as the installer. Never generate or publish this marker for an old installer
+without the /DICTATEBACKGROUND protocol, or a test build.
+
+    powershell -File installer/new-background-update-marker.ps1 installer/Output/Dictate-Setup-<version>.exe
+
+The first release introducing this updater may still show the old updater's
+restart UI on upgrade. Later compatible releases install silently when the
+user chooses Quit from the tray. Legacy or missing-marker installers are
+never applied silently; they remain available through the manual restart path.

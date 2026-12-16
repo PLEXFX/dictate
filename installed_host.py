@@ -12,6 +12,42 @@ import time
 import traceback
 
 
+IDLE_UPDATE_SECONDS = 10 * 60
+IDLE_UPDATE_RECHECK_MS = 45 * 1000
+
+
+def _windows_idle_seconds():
+    class LastInput(ctypes.Structure):
+        _fields_ = [("size", wintypes.UINT), ("tick", wintypes.DWORD)]
+    try:
+        user = ctypes.WinDLL("user32", use_last_error=True)
+        info = LastInput(ctypes.sizeof(LastInput), 0)
+        user.GetLastInputInfo.argtypes = (ctypes.POINTER(LastInput),)
+        user.GetLastInputInfo.restype = wintypes.BOOL
+        if not user.GetLastInputInfo(ctypes.byref(info)):
+            return None
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.GetTickCount64.restype = ctypes.c_ulonglong
+        elapsed = (kernel.GetTickCount64() - info.tick) & 0xffffffff
+        # Ignore anomalous/future timestamps (which otherwise look very old).
+        return elapsed / 1000 if elapsed < 0x80000000 else None
+    except (OSError, AttributeError):
+        return None
+
+
+def _can_idle_update(app):
+    if (app._quitting or app._native_settings_open is not False
+            or not app.settings.onboarding_complete or not app._shell.connected
+            or app._settings_pending or app._dictation_active or app._busy or app._test_capture is not None
+            or app._ptt_preload_pending or app._startup_preload_pending or app._reload_pending
+            or app._clipboard_restore is not None or app.engine.gpu_status[0]
+            or app.engine.last_status[0] in ("loading", "transcribing")
+            or app.hotkeys.active_for_idle_update()):
+        return False
+    idle = _windows_idle_seconds()
+    return idle is not None and idle >= IDLE_UPDATE_SECONDS
+
+
 def run(pipe, argv, test_dir=""):
     sys.argv = argv
     sys.executable = argv[0]
@@ -56,6 +92,7 @@ def _run(pipe, isolated):
         startup.set_enabled = lambda enabled: None
         updater.Updater.start_update = lambda self, **kwargs: False
         updater.Updater.apply_after_quit = lambda self: False
+        updater.Updater.apply_while_idle = lambda self, guard: False
         updater.Updater.restart_to_install = lambda self: False
     if not main.wait_for_restart_parent():
         os._exit(1)
@@ -106,6 +143,11 @@ def _run(pipe, isolated):
             super().__init__(app._ui_host())
             self.app = app
         def _handle(self, msg):
+            if msg.get("type") == "settings_visibility":
+                opened = msg.get("opened")
+                if isinstance(opened, bool):
+                    self.app._native_settings_open = opened
+                return []
             if msg.get("type") == "quiet_update_notice_presented":
                 if self.app._quiet_update_pending:
                     self.app._quiet_update_pending = False
@@ -135,7 +177,39 @@ def _run(pipe, isolated):
             self._pending_update_toast = None
             self._shown_update_toasts = set()
             self._update_toast_timer = None
+            self._idle_update_timer = None
+            self._native_settings_open = None
             super().__init__()
+            self._sync_idle_update_timer()
+
+        def _on_update_status_changed(self):
+            super()._on_update_status_changed()
+            self._sync_idle_update_timer()
+
+        def _apply_settings(self, settings):
+            super()._apply_settings(settings)
+            self._sync_idle_update_timer()
+
+        def _sync_idle_update_timer(self):
+            ready = getattr(self, "updater", None)
+            if ready is not None and ready.applies_while_idle and not self._quitting:
+                if self._idle_update_timer is None:
+                    timer = self._idle_update_timer = QTimer(self.qt)
+                    timer.setSingleShot(True)
+                    timer.timeout.connect(self._try_idle_update)
+                if not self._idle_update_timer.isActive():
+                    self._idle_update_timer.start(IDLE_UPDATE_RECHECK_MS)
+            elif self._idle_update_timer is not None:
+                self._idle_update_timer.stop()
+
+        def _try_idle_update(self):
+            if self.updater.apply_while_idle(lambda: _can_idle_update(self)):
+                print("[dictate] verified idle update starting", flush=True)
+                # Separate from the explicit Quit path: only this installer
+                # intent quietly brings the tray back on successful completion.
+                self._quit()
+                return
+            self._sync_idle_update_timer()
 
         def _on_update_available(self, version, notes):
             super()._on_update_available(version, notes)
@@ -207,6 +281,7 @@ def _run(pipe, isolated):
                 raise RuntimeError("The hosted WinUI client did not connect.")
 
         def _on_ui_disconnected(self):
+            self._native_settings_open = None
             if getattr(self, "_quitting", False):
                 return
             QTimer.singleShot(500, self._quit_if_disconnected)

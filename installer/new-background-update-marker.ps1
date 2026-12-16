@@ -9,3 +9,6 @@ $sha = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash.ToLowe
 $marker = Join-Path $setup.DirectoryName "Dictate-Background-Install-v1-$version-$sha.txt"
 Set-Content -LiteralPath $marker -Encoding ascii -Value "Dictate background install protocol v1; $version; SHA256 $sha"
 Write-Output $marker
+$idleMarker = Join-Path $setup.DirectoryName "Dictate-Idle-Install-v1-$version-$sha.txt"
+Set-Content -LiteralPath $idleMarker -Encoding ascii -Value "Dictate idle install protocol v1; $version; SHA256 $sha"
+Write-Output $idleMarker

@@ -231,6 +231,7 @@ public sealed class PipeLink : IEngineLink
         catch (ObjectDisposedException) { }
     }
 
+    internal void SettingsVisibility(bool opened) => Send(new { type = "settings_visibility", opened });
     internal void CompleteOnboarding(string device) => Send(new { type = "complete_onboarding", device });
     internal void QuietUpdateNoticePresented()
     {

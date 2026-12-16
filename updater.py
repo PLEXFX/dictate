@@ -25,7 +25,7 @@ from typing import Callable, Optional
 from version import VERSION
 
 REPO = "PLEXFX/dictate"
-CHECK_INTERVAL_SECONDS = 24 * 60 * 60
+CHECK_INTERVAL_SECONDS = 4 * 60 * 60
 
 # This is an identity pin, not a secret. Set it to Dictate's production
 # certificate thumbprint once a signed release exists, and every update from
@@ -230,6 +230,9 @@ def _fetch_latest_release() -> Optional[dict]:
             "background_install": _release_asset_url(
                 by_name.get(f"Dictate-Background-Install-v1-{version}-{installer_sha256}.txt")
             ) == f"https://github.com/{REPO}/releases/download/{data['tag_name']}/Dictate-Background-Install-v1-{version}-{installer_sha256}.txt",
+            "idle_install": _release_asset_url(
+                by_name.get(f"Dictate-Idle-Install-v1-{version}-{installer_sha256}.txt")
+            ) == f"https://github.com/{REPO}/releases/download/{data['tag_name']}/Dictate-Idle-Install-v1-{version}-{installer_sha256}.txt",
             "installer_size": size,
             "installer_sha256": installer_sha256,
             "release_notes": str(data.get("body") or "").strip()[:_MAX_RELEASE_NOTES_CHARS],
@@ -357,6 +360,7 @@ def _normalise_pending_info(data: object, current_version: str) -> Optional[dict
         "installer_sha256": digest.casefold(),
         "release_notes": notes[:_MAX_RELEASE_NOTES_CHARS],
         "background_install": data.get("background_install") is True,
+        "idle_install": data.get("idle_install") is True,
         "installer_path": installer,
     }
 
@@ -386,6 +390,7 @@ def _persist_pending_update(info: dict, verified_installer: Path) -> dict:
         "version": info["version"],
         "installer_name": info["installer_name"],
         "background_install": info.get("background_install") is True,
+        "idle_install": info.get("idle_install") is True,
         "installer_size": info["installer_size"],
         "installer_sha256": info["installer_sha256"],
         "release_notes": str(info.get("release_notes") or "")[:_MAX_RELEASE_NOTES_CHARS],
@@ -574,6 +579,7 @@ class Updater:
         self._on_status_change = on_status_change or (lambda: None)
         self._current_version = current_version
         self._check_interval = check_interval
+        self._idle_invalid_digest: Optional[str] = None
         self._trusted_signer_thumbprint = trusted_signer_thumbprint
         self._mode = mode
         self._enabled = enabled and mode != "off"
@@ -955,28 +961,63 @@ class Updater:
             self._busy.release()
 
     def apply_after_quit(self) -> bool:
-        """Launch only a release whose installer can wait and never relaunch."""
+        """An explicit Quit never relaunches Dictate."""
+        return self._launch_background_install()
+
+    def apply_while_idle(self, safe_to_exit: Callable[[], bool]) -> bool:
+        """Restart only via a release that explicitly supports idle replacement."""
+        if not self.applies_while_idle or not safe_to_exit():
+            return False
+        return self._launch_background_install(safe_to_exit)
+
+    @property
+    def applies_while_idle(self) -> bool:
+        return bool(self.applies_on_quit and self._pending.get("idle_install")
+                    and self._idle_invalid_digest != self._pending.get("installer_sha256")
+                    and not self._idle_attempt_path().exists())
+
+    @staticmethod
+    def _idle_attempt_path() -> Path:
+        # A failed install must not cycle the tray process every time it opens.
+        # A different downloadable package gets a new pending directory.
+        return _pending_update_dir() / "idle-install-attempt"
+
+    def _launch_background_install(self, idle_guard: Optional[Callable[[], bool]] = None) -> bool:
         info = self._pending
         if (self._mode != "automatic" or not self._enabled or not info
                 or not info.get("background_install") or not self._busy.acquire(False)):
             return False
+        attempt = None
         try:
             dest = Path(info["installer_path"])
             if (dest.parent.resolve() != _pending_update_dir().resolve()
                     or dest.stat().st_size != info["installer_size"]
                     or _sha256(dest) != info["installer_sha256"]):
+                if idle_guard is not None:
+                    self._idle_invalid_digest = info["installer_sha256"]
                 return False
             if self._trusted_signer_thumbprint and not _verify_authenticode(
                 dest, self._trusted_signer_thumbprint
             ):
+                if idle_guard is not None:
+                    self._idle_invalid_digest = info["installer_sha256"]
                 return False
+            flags = [str(dest), "/DICTATEBACKGROUND", "/SP-", "/VERYSILENT",
+                     "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCLOSEAPPLICATIONS",
+                     "/NORESTARTAPPLICATIONS"]
+            if idle_guard is not None:
+                if not info.get("idle_install") or not idle_guard():
+                    return False
+                path = self._idle_attempt_path()
+                with path.open("x", encoding="ascii") as handle:
+                    attempt = path
+                    handle.write(info["installer_sha256"])
+                flags.append("/DICTATEIDLE")
             _write_update_notice(info["version"], info["release_notes"], quiet=True)
-            subprocess.Popen(
-                [str(dest), "/DICTATEBACKGROUND", "/SP-", "/VERYSILENT",
-                 "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCLOSEAPPLICATIONS",
-                 "/NORESTARTAPPLICATIONS"],
-                creationflags=subprocess.CREATE_NO_WINDOW,
-            )
+            if idle_guard is not None and not idle_guard():
+                attempt.unlink(missing_ok=True)
+                return False
+            subprocess.Popen(flags, creationflags=subprocess.CREATE_NO_WINDOW)
             return True
         except OSError as exc:
             print(f"[dictate] could not apply verified background update: {exc}")

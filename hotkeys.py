@@ -246,6 +246,10 @@ class Hotkeys:
     def is_locked(self) -> bool:
         return self._locked
 
+    def active_for_idle_update(self) -> bool:
+        with self._lock:
+            return bool(self._pressed or self._talking or self._locked or self._capture_active)
+
     def cancel_lock(self) -> None:
         """Abandon a locked recording, and stop the current press forming one.
 

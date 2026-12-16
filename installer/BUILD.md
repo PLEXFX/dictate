@@ -31,3 +31,16 @@ The first release introducing this updater may still show the old updater's
 restart UI on upgrade. Later compatible releases install silently when the
 user chooses Quit from the tray. Legacy or missing-marker installers are
 never applied silently; they remain available through the manual restart path.
+
+
+For idle updates, upload the additional version- and SHA-bound
+`Dictate-Idle-Install-v1-*.txt` marker emitted by the same script next to
+the installer and original background marker. Older clients ignore it.
+An installer without this exact matching marker is never used for idle
+apply; it can still support quiet apply on explicit Quit. Idle apply
+requires Automatic mode, a verified staged update, and at least ten
+minutes without input while Dictate is free of recording, processing, or
+open Settings. The installer relaunches the tray only after a successful
+idle install; explicit Quit does not relaunch. If setup fails after the
+app has exited, launch Dictate normally and retry via Settings or Quit;
+the updater does not repeat an idle attempt for that staged package.

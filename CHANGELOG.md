@@ -12,6 +12,10 @@ and [Semantic Versioning](https://semver.org/).
 
 This test beta verifies the new background updater from 1.6.2-beta1.
 
+### Added
+
+- In Automatic mode, Dictate can install compatible future updates after ten minutes without keyboard or mouse input, then quietly restore its tray icon. Active dictation and open Settings take precedence.
+
 ### Fixed
 
 - Ctrl+letter shortcuts now keep the letter name when Windows delivers a control character instead of printable text.

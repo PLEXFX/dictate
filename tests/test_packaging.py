@@ -89,7 +89,8 @@ class InstallerShipsTheProgramTests(unittest.TestCase):
         start, end = run.index("#ifndef NoLaunch"), run.index("#endif")
         launches = [i for i, l in enumerate(run.splitlines()) if l.startswith('Filename: "{app}\\{#MyAppExeName}"')]
         lines_before = lambda marker: run[: run.index(marker)].count("\n")
-        self.assertEqual(len(launches), 2, "both launches are still there for a normal build")
+        self.assertEqual(len(launches), 3, "manual and idle install launches are defined")
+        self.assertEqual(sum("Check: ShouldRelaunchAfterIdleInstall" in run.splitlines()[i] for i in launches), 1)
         self.assertTrue(all(lines_before("#ifndef NoLaunch") < i < lines_before("#endif") for i in launches))
         self.assertLess(start, end)
 

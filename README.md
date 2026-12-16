@@ -40,7 +40,7 @@ Open **Settings → Dictation → Test microphone** to see the input level befor
 
 ## Updates on your terms
 
-With **Check automatically** on, Dictate checks GitHub at startup and every 24 hours while it runs. You choose when to download an update and restart to install it. You can also check in **Settings → Updates**.
+New installs use **Automatic**. Dictate checks GitHub at startup and every four hours while running, then downloads verified updates in the background. Compatible updates install when you quit, or when Windows has been idle for at least ten minutes and Dictate is not busy. An idle update quietly brings back the tray icon. Use **Settings → Updates** to switch to Download only, Manual, or Off.
 
 [See the Updates page](docs/media/update-settings.png) · [1.6 release notes](https://github.com/PLEXFX/dictate/releases/tag/v1.6.3-beta1) · [Changelog](CHANGELOG.md)
 

@@ -1544,7 +1544,7 @@ class App:
         that here would just race the same bar state twice for one event.
         This only needs to start the busy indicator and know when to stop,
         not narrate how it ended. CHECKING never fires here for the silent
-        24h background cadence -- updater.py itself only sets that status
+        four-hour background cadence -- updater.py itself only sets that status
         for a manual check (button, tray, console), so this never surfaces
         a background check nobody asked to see.
         """

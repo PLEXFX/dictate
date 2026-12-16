@@ -43,6 +43,7 @@ internal sealed class ShellHost
         s.Tray += _tray.Update;
         s.Balloon += (text, warning, _) => _tray.Balloon(text, warning);
         _tray.Show(link.Tray);
+        if (_link is PipeLink pipe) pipe.SettingsVisibility(false);
     }
 
     public void ShowSettings()
@@ -53,8 +54,13 @@ internal sealed class ShellHost
             _settings.BringToFront();
             return;
         }
+        if (_link is PipeLink visibility) visibility.SettingsVisibility(true);
         _settings = new SettingsWindow(exitOnClose: _demo);
-        _settings.Closed += (_, _) => _settings = null;
+        _settings.Closed += (_, _) =>
+        {
+            _settings = null;
+            if (_link is PipeLink closed) closed.SettingsVisibility(false);
+        };
         _settings.Activate();
         if (_link is PipeLink pipe && pipe.QuietUpdatePending)
         {

@@ -100,7 +100,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "autoupdate"; Description: "Automatically download updates and install them when Dictate quits"
+Name: "autoupdate"; Description: "Automatically download updates and install them when Dictate is idle or quits"
 Name: "gpuaccel"; Description: "Enable GPU acceleration (NVIDIA card detected) - files download during setup so it's ready right away"; Check: NvidiaCardDetected
 
 [Files]
@@ -167,6 +167,7 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Launch Dictate"; Flags: nowait 
 ; post-install checkbox in that mode, so launch the new version explicitly
 ; and mark it as updated so Dictate can show the release's What's New window.
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--updated"; Flags: nowait skipifnotsilent; Check: ShouldRelaunchAfterSilentInstall
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait skipifnotsilent; Check: ShouldRelaunchAfterIdleInstall
 #endif
 
 [UninstallDelete]
@@ -194,6 +195,17 @@ begin
   Result := False;
   for I := 1 to ParamCount do
     if CompareText(ParamStr(I), '/DICTATEBACKGROUND') = 0 then
+      Result := True;
+end;
+
+function ShouldRelaunchAfterIdleInstall: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if not IsBackgroundInstall then Exit;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/DICTATEIDLE') = 0 then
       Result := True;
 end;
 

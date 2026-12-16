@@ -4567,8 +4567,8 @@ class UpdateCleanupTests(unittest.TestCase):
 class UpdaterFlowTests(unittest.TestCase):
     SIGNER = "A" * 40
 
-    def test_background_update_cadence_is_exactly_24_hours(self):
-        self.assertEqual(updater.CHECK_INTERVAL_SECONDS, 24 * 60 * 60)
+    def test_background_update_cadence_is_every_four_hours(self):
+        self.assertEqual(updater.CHECK_INTERVAL_SECONDS, 4 * 60 * 60)
 
     def setUp(self):
         self._pending_temp = tempfile.TemporaryDirectory()

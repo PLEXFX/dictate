@@ -64,7 +64,22 @@ public partial class App : Application
         {
             // With no engine to talk to the window cannot show anything true, so a failed connection ends the program;
             // the engine then falls back to its built-in window.
-            if (Installed) EmbeddedApp.StartInstalled(pipe);
+            if (Installed)
+            {
+                var dispatcher = DispatcherQueue.GetForCurrentThread();
+                EmbeddedApp.StartInstalled(pipe, code =>
+                {
+                    // The embedded engine has finished its cleanup and returned from
+                    // the Qt loop. Only the WinUI dispatcher now owns app shutdown.
+                    dispatcher.TryEnqueue(() =>
+                    {
+                        _shell?.DisposeTray();
+                        Environment.ExitCode = code;
+                        Note($"WinUI dispatcher exiting: {code}");
+                        Exit();
+                    });
+                });
+            }
             else if (FullReview) EmbeddedApp.Start(pipe);
             Link = pipe != null ? PipeLink.Connect(pipe, NativeHost ? 25000 : 5000) : new DemoLink();
             _saveTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
@@ -84,6 +99,12 @@ public partial class App : Application
         catch (Exception ex)
         {
             Log("Startup", ex);
+            if (Installed)
+            {
+                Environment.ExitCode = 1;
+                Exit();
+                return;
+            }
             if (pipe != null) Environment.Exit(1);
             throw;
         }

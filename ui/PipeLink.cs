@@ -84,7 +84,9 @@ public sealed class PipeLink : IEngineLink
                 }
             }
             catch { /* a broken pipe is the same as a closed one */ }
-            _ui.TryEnqueue(() => Environment.Exit(0)); // no engine, nothing to configure
+            // Installed WinUI and Python share one process. Only the embedded
+            // engine's completion callback may end that app, after cleanup.
+            if (!App.Installed) _ui.TryEnqueue(() => Environment.Exit(0));
         });
     }
 

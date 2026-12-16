@@ -11,12 +11,14 @@ internal static class EmbeddedApp
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void VoidCall();
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int IntCall();
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int RunCall([MarshalAs(UnmanagedType.LPUTF8Str)] string command, nint flags);
 
     private static T Api<T>(nint library, string name) where T : Delegate =>
         Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(library, name));
 
-    public static void StartInstalled(string pipe)
+    public static void StartInstalled(string pipe, Action<int> completed)
     {
         var home = Path.Combine(AppContext.BaseDirectory, "_internal", "python");
         var source = Path.Combine(AppContext.BaseDirectory, "_internal", "engine");
@@ -36,12 +38,18 @@ internal static class EmbeddedApp
                     "import installed_host\ninstalled_host.run(" + JsonSerializer.Serialize(pipe) + ", " +
                     JsonSerializer.Serialize(args) + ", " + JsonSerializer.Serialize(testDir) + ")";
                 int rc = Api<RunCall>(native, "PyRun_SimpleStringFlags")(command, 0);
-                Environment.Exit(rc == 0 ? 0 : 1);
+                App.Note("embedded Python event loop returned");
+                // Finalize on the same STA that owns the interpreter. Leaving
+                // Python and PySide loaded until Windows DLL detach can hang
+                // shutdown and hold the installer mutex indefinitely.
+                int finalized = Api<IntCall>(native, "Py_FinalizeEx")();
+                App.Note($"embedded Python finalized: {finalized}");
+                completed(rc == 0 && finalized == 0 ? 0 : 1);
             }
             catch (Exception ex)
             {
                 App.Log("Installed embedded engine", ex);
-                Environment.Exit(1);
+                completed(1);
             }
         }) { IsBackground = true, Name = "Dictate engine" };
         thread.SetApartmentState(ApartmentState.STA);

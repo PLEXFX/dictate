@@ -91,9 +91,13 @@ internal sealed class ShellHost
     }
 
     // The engine is quitting (or, in the demo, the tray's Quit): take the tray icon with us.
+    public void DisposeTray() => _tray.Dispose();
+
     public void Exit()
     {
-        _tray.Dispose();
-        Environment.Exit(0);
+        DisposeTray();
+        // For the installed host this message only removes the tray. The
+        // embedded engine completes before App asks WinUI to exit.
+        if (!App.Installed) Environment.Exit(0);
     }
 }

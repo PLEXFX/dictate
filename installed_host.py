@@ -95,10 +95,10 @@ def _run(pipe, isolated):
         updater.Updater.apply_while_idle = lambda self, guard: False
         updater.Updater.restart_to_install = lambda self: False
     if not main.wait_for_restart_parent():
-        os._exit(1)
+        raise RuntimeError("The previous Dictate instance did not exit.")
     if main.already_running():
         main._signal_running_notice()
-        os._exit(0)
+        return 0
     hardware._nvidia_gpu = _nvidia_gpu
     ui_bridge.winui_requested = lambda: True
     ui_bridge.find_ui_exe = lambda: Path(sys.executable)

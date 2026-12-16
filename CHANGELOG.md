@@ -7,6 +7,15 @@ and [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+
+## [1.6.2-beta1] - 2026-12-16
+
+### Added
+
+- New installs check for updates on launch and download verified updates in the background. Compatible updates install silently when you quit Dictate from the tray.
+- Choose Automatic, Download only, Manual, or Off in Settings. Existing installations keep control over whether an update is installed.
+- The activity bar shows the new version after a successful background update. Open the Dictate window for the What's new button and release notes.
+
 ## [1.6.1-beta1] - 2026-12-11
 
 ### Security

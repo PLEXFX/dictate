@@ -99,7 +99,7 @@ def normalize(key) -> str:
     if isinstance(key, keyboard.Key):
         return key.name.lower()
     if isinstance(key, keyboard.KeyCode):
-        if key.char:
+        if key.char and key.char.isprintable():
             return key.char.lower()
         # Held modifiers rewrite key.char to a control code; the virtual key
         # code still identifies the physical letter.

@@ -8,6 +8,14 @@ and [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 
+## [1.6.3-beta1] - 2026-12-16
+
+This test beta verifies the new background updater from 1.6.2-beta1.
+
+### Fixed
+
+- Ctrl+letter shortcuts now keep the letter name when Windows delivers a control character instead of printable text.
+
 ## [1.6.2-beta1] - 2026-12-16
 
 ### Added

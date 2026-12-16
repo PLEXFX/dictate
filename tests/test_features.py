@@ -1152,6 +1152,18 @@ class HotkeyTests(unittest.TestCase):
 
         self.assertEqual(events, [])
 
+    def test_windows_control_letter_keeps_the_real_key(self):
+        from pynput import keyboard
+
+        listener, events = self._hotkeys(settings_hotkey="ctrl+k")
+        listener._on_press(keyboard.Key.ctrl)
+        listener._on_press(keyboard.KeyCode(vk=75, char="\x0b"))
+        listener._on_release(keyboard.KeyCode(vk=75, char="\x0b"))
+        listener._on_release(keyboard.Key.ctrl)
+        self.assertEqual([event[0] for event in events], ["settings"])
+        self.assertEqual(hotkeys.normalize(keyboard.KeyCode(vk=75, char="é")), "é")
+        self.assertEqual(hotkeys.normalize(keyboard.KeyCode(vk=112, char="\x0b")), "")
+
     def test_combination_is_stored_and_displayed_consistently(self):
         from pynput import mouse
 

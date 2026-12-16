@@ -8,6 +8,12 @@ and [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 
+## [1.6.4-beta1] - 2026-12-16
+
+### Test release
+
+- No feature changes. This public prerelease checks that Dictate 1.6.3-beta1 can download, install, and quietly reopen from the tray after Windows becomes idle.
+
 ## [1.6.3-beta1] - 2026-12-16
 
 This test beta verifies the new background updater from 1.6.2-beta1.

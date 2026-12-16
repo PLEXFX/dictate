@@ -2,7 +2,7 @@
 
 **Hold F9, speak, release.** Dictate puts your words into the Windows app you already have open. Your voice is transcribed on your PC, with no account or cloud transcription service.
 
-**[Download Dictate for Windows](https://github.com/PLEXFX/dictate/releases/download/v1.6.3-beta1/Dictate-Setup-1.6.3-beta1.exe)** · [1.6.3 beta 1 release notes](https://github.com/PLEXFX/dictate/releases/tag/v1.6.3-beta1) · [All releases](https://github.com/PLEXFX/dictate/releases)
+**[Download Dictate for Windows](https://github.com/PLEXFX/dictate/releases/download/v1.6.4-beta1/Dictate-Setup-1.6.4-beta1.exe)** · [1.6.4 beta 1 release notes](https://github.com/PLEXFX/dictate/releases/tag/v1.6.4-beta1) · [All releases](https://github.com/PLEXFX/dictate/releases)
 
 Windows 11 · x64 installer · 322 MB
 
@@ -12,7 +12,7 @@ Windows 11 · x64 installer · 322 MB
 
 ## Get started
 
-1. Download **Dictate-Setup-1.6.3-beta1.exe** from the [official release](https://github.com/PLEXFX/dictate/releases/tag/v1.6.3-beta1), then open **Dictate** from Start. You don't need to install Python.
+1. Download **Dictate-Setup-1.6.4-beta1.exe** from the [official release](https://github.com/PLEXFX/dictate/releases/tag/v1.6.4-beta1), then open **Dictate** from Start. You don't need to install Python.
 2. Choose your microphone during setup. Let the speech model finish downloading if prompted.
 3. Click where the words should go. Hold **F9** while you speak, then release to insert the text.
 
@@ -42,7 +42,7 @@ Open **Settings → Dictation → Test microphone** to see the input level befor
 
 New installs use **Automatic**. Dictate checks GitHub at startup and every four hours while running, then downloads verified updates in the background. Compatible updates install when you quit, or when Windows has been idle for at least ten minutes and Dictate is not busy. An idle update quietly brings back the tray icon. Use **Settings → Updates** to switch to Download only, Manual, or Off.
 
-[See the Updates page](docs/media/update-settings.png) · [1.6 release notes](https://github.com/PLEXFX/dictate/releases/tag/v1.6.3-beta1) · [Changelog](CHANGELOG.md)
+[See the Updates page](docs/media/update-settings.png) · [1.6 release notes](https://github.com/PLEXFX/dictate/releases/tag/v1.6.4-beta1) · [Changelog](CHANGELOG.md)
 
 ## System requirements and privacy
 

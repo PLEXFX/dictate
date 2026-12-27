@@ -26,7 +26,7 @@ os.environ["DICTATEUI_HOME"] = str(base / "ui")
 os.environ["DICTATEUI_DEBUG"] = "1"
 if len(sys.argv) > 2 and sys.argv[2]:
     os.environ["DICTATE_UI_EXE"] = sys.argv[2]
-sys.path.insert(0, str(PROJECT))
+sys.path.insert(0, str(PROJECT / "src"))
 os.chdir(PROJECT)
 
 cfg = base / "dictate"

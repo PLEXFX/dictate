@@ -409,7 +409,7 @@ def find_ui_exe() -> Optional[Path]:
     if getattr(sys, "frozen", False):
         candidates.append(Path(sys.executable).resolve().parent / "ui" / "DictateUI.exe")
     else:
-        candidates.append(Path(__file__).resolve().parent / _UI_DEV_PATH)
+        candidates.append(Path(__file__).resolve().parents[1] / _UI_DEV_PATH)
     for path in candidates:
         if path.is_file():
             return path

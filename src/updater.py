@@ -22,6 +22,7 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
 
+from release_notes import visible_notes
 from version import VERSION
 
 REPO = "PLEXFX/dictate"
@@ -235,9 +236,15 @@ def _fetch_latest_release() -> Optional[dict]:
             ) == f"https://github.com/{REPO}/releases/download/{data['tag_name']}/Dictate-Idle-Install-v1-{version}-{installer_sha256}.txt",
             "installer_size": size,
             "installer_sha256": installer_sha256,
-            "release_notes": str(data.get("body") or "").strip()[:_MAX_RELEASE_NOTES_CHARS],
+            "release_notes": notes_from_release(data.get("body")),
         }
     return None
+
+
+def notes_from_release(body: object) -> str:
+    """The changes from a GitHub release page. Cleaned before it is shortened,
+    so a download table never uses up the room for real changes."""
+    return visible_notes(str(body or ""))[:_MAX_RELEASE_NOTES_CHARS]
 
 
 def _download(

@@ -49,7 +49,7 @@ APP_NAME = "Dictate"
 if getattr(sys, "frozen", False):
     ICON_PATH = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent)) / "icon.ico"
 else:
-    ICON_PATH = Path(__file__).resolve().parent / "icon.ico"
+    ICON_PATH = Path(__file__).resolve().parents[1] / "assets" / "icon.ico"
 
 
 def _fluent_curve(x1: float, y1: float, x2: float, y2: float) -> QEasingCurve:

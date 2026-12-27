@@ -8,7 +8,7 @@ project environment:
 uv sync --locked
 dotnet publish ui/DictateUI.csproj -c Release -p:Platform=x64 -p:DebugType=None -o dist/winui
 uv run --locked python installer/stage-standalone.py --publish dist/winui --output dist/standalone
-uv run --locked pyinstaller dictate-updater.spec
+uv run --locked pyinstaller installer/dictate-updater.spec
 & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' installer/dictate.iss
 ```
 

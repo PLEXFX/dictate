@@ -16,7 +16,7 @@ from unittest.mock import MagicMock, Mock, patch
 import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PROJECT_ROOT))
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import audio
@@ -1113,7 +1113,7 @@ for n in main._TRAY_ICON_SIZES:
             with self.subTest(scale=scale):
                 env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_SCALE_FACTOR=scale)
                 result = subprocess.run(
-                    [sys.executable, "-c", code], cwd=PROJECT_ROOT, env=env,
+                    [sys.executable, "-c", code], cwd=PROJECT_ROOT / "src", env=env,
                     capture_output=True, text=True, timeout=30,
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

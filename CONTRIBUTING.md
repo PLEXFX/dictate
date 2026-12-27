@@ -11,11 +11,11 @@ Thanks for helping improve Dictate while it is in public beta.
 
 ## Good bug reports
 
-A useful report says what you expected, what happened instead, and the shortest repeatable steps. Include the Dictate version, Windows version, whether you use CPU or GPU processing, and any relevant error shown by `run-dictate-debug.bat`—with private text removed.
+A useful report says what you expected, what happened instead, and the shortest repeatable steps. Include the Dictate version, Windows version, whether you use CPU or GPU processing, and any relevant error shown by `scripts\run-dictate-debug.bat`—with private text removed.
 
 ## Proposing an improvement
 
-Describe the problem before prescribing a solution. Dictate aims to be a quiet, native-feeling Windows 11 utility, so proposals should make dictation clearer, faster, safer, or less distracting. See [DESIGN.md](DESIGN.md) for the product direction.
+Describe the problem before prescribing a solution. Dictate aims to be a quiet, native-feeling Windows 11 utility, so proposals should make dictation clearer, faster, safer, or less distracting. See [DESIGN.md](docs/DESIGN.md) for the product direction.
 
 ## Development setup
 
@@ -27,7 +27,7 @@ uv pip install --python .venv\Scripts\python.exe -r pyproject.toml
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Use `run-dictate-debug.bat` for visible diagnostics while developing. Keep changes focused, include tests when behavior changes, and do not commit build output, virtual environments, or local handoff files.
+Use `scripts\run-dictate-debug.bat` for visible diagnostics while developing. Keep changes focused, include tests when behavior changes, and do not commit build output, virtual environments, or local handoff files.
 
 ## Pull requests
 

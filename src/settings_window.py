@@ -414,7 +414,11 @@ QPushButton#backNav:hover { color: #004C87; }
 """
 
 
-_FLUENT_ASSET_DIR = Path(__file__).resolve().parent / "assets" / "fluent"
+# Installed, assets sits beside this file; in the checkout it is one folder up.
+_FLUENT_ASSET_DIR = next(
+    (path for path in (base / "assets" / "fluent" for base in Path(__file__).resolve().parents[:2]) if path.is_dir()),
+    Path(__file__).resolve().parent / "assets" / "fluent",
+)
 
 
 def _render_icon(draw, size: int, gap: int = 0) -> QIcon:

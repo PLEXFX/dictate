@@ -133,8 +133,8 @@ if getattr(sys, "frozen", False):
     )
     ICON_PATH = BUNDLE_DATA_PATH / "icon.ico"
 else:
-    BUNDLE_DATA_PATH = Path(__file__).resolve().parent
-    ICON_PATH = BUNDLE_DATA_PATH / "icon.ico"
+    BUNDLE_DATA_PATH = Path(__file__).resolve().parents[1]
+    ICON_PATH = BUNDLE_DATA_PATH / "assets" / "icon.ico"
 CHANGELOG_PATH = BUNDLE_DATA_PATH / "CHANGELOG.md"
 
 
@@ -149,6 +149,16 @@ def current_release_notes() -> str:
         return release_notes_mod.notes_for_version(VERSION, CHANGELOG_PATH)
     except (OSError, ValueError):
         return "Dictate has the latest improvements and fixes."
+
+
+def whats_new_notes(update_notice: str | None) -> str:
+    """What the What's new window shows: the release page carried through the
+    update, or this build's own changelog section.
+
+    The version being replaced writes that notice, so it is cleaned here too:
+    versions up to 1.7.0-beta1 save the whole release page, download table included.
+    """
+    return release_notes_mod.visible_notes(update_notice or "") or current_release_notes()
 
 
 ERROR_ALREADY_EXISTS = 183
@@ -417,11 +427,7 @@ class App:
         self._update_notice = (
             updater_mod.consume_update_notice(VERSION) if self._updated_restart else quiet_notes
         )
-        self._whats_new_notes = (
-            self._update_notice
-            if self._update_notice is not None
-            else current_release_notes()
-        )
+        self._whats_new_notes = whats_new_notes(self._update_notice)
         self._show_whats_new_after_start = self.settings.onboarding_complete and (
             self._updated_restart or (not self._quiet_update_pending and updater_mod.whats_new_is_unseen(VERSION))
         )

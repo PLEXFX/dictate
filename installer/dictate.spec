@@ -28,23 +28,26 @@ SolidCompression=yes already collapses most of the duplicated Qt/Python-
 runtime bytes in the final installer regardless of whether the two onedir
 trees are physically merged.
 
-Build with: uv run pyinstaller dictate.spec --noconfirm
+Build with: uv run pyinstaller installer/dictate.spec --noconfirm
 Output: dist/dictate/dictate.exe (plus its _internal/ support tree), and
         dist/dictate-updater/dictate-updater.exe (its own small tree).
 """
 
+import os
+
 from PyInstaller.utils.hooks import collect_all, collect_data_files
 
 block_cipher = None
+ROOT = os.path.dirname(SPECPATH)
 
 ctranslate2_datas, ctranslate2_binaries, ctranslate2_hidden = collect_all("ctranslate2")
 
 datas = []
 datas += ctranslate2_datas
 datas += collect_data_files("faster_whisper")  # the bundled Silero VAD model
-datas += [("icon.ico", ".")]
-datas += [("CHANGELOG.md", ".")]
-datas += [("assets/fluent", "assets/fluent")]
+datas += [(os.path.join(ROOT, "assets", "icon.ico"), ".")]
+datas += [(os.path.join(ROOT, "CHANGELOG.md"), ".")]
+datas += [(os.path.join(ROOT, "assets", "fluent"), "assets/fluent")]
 
 binaries = []
 binaries += ctranslate2_binaries
@@ -54,7 +57,7 @@ hiddenimports += ctranslate2_hidden
 hiddenimports += ["huggingface_hub", "faster_whisper"]
 
 a = Analysis(
-    ["main.py"],
+    [os.path.join(ROOT, "src", "main.py")],
     pathex=[],
     binaries=binaries,
     datas=datas,
@@ -79,7 +82,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="dictate",
-    icon="icon.ico",
+    icon=os.path.join(ROOT, "assets", "icon.ico"),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -100,10 +103,10 @@ coll = COLLECT(
 # --- dictate-updater.exe: the update-progress splash, built separately ---
 
 splash_a = Analysis(
-    ["update_splash.py"],
+    [os.path.join(ROOT, "src", "update_splash.py")],
     pathex=[],
     binaries=[],
-    datas=[("icon.ico", ".")],
+    datas=[(os.path.join(ROOT, "assets", "icon.ico"), ".")],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -123,7 +126,7 @@ splash_exe = EXE(
     [],
     exclude_binaries=True,
     name="dictate-updater",
-    icon="icon.ico",
+    icon=os.path.join(ROOT, "assets", "icon.ico"),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

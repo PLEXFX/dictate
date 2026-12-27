@@ -1,11 +1,14 @@
 """Package the updater splash separately from the standalone app."""
+import os
+
+ROOT = os.path.dirname(SPECPATH)
 FOREIGN_ICU = {"icuuc.dll", "icudt78.dll"}
 
 splash_a = Analysis(
-    ["update_splash.py"],
+    [os.path.join(ROOT, "src", "update_splash.py")],
     pathex=[],
     binaries=[],
-    datas=[("icon.ico", ".")],
+    datas=[(os.path.join(ROOT, "assets", "icon.ico"), ".")],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -25,7 +28,7 @@ splash_exe = EXE(
     [],
     exclude_binaries=True,
     name="dictate-updater",
-    icon="icon.ico",
+    icon=os.path.join(ROOT, "assets", "icon.ico"),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

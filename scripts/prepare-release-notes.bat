@@ -1,7 +1,7 @@
 @echo off
 setlocal
-set "DICTATE_ROOT=%~dp0"
-"%DICTATE_ROOT%.venv\Scripts\python.exe" "%DICTATE_ROOT%release_notes.py" --copy > "%DICTATE_ROOT%release-notes.md"
+set "DICTATE_ROOT=%~dp0..\"
+"%DICTATE_ROOT%.venv\Scripts\python.exe" "%DICTATE_ROOT%src\release_notes.py" --copy > "%DICTATE_ROOT%release-notes.md"
 if errorlevel 1 (
     del "%DICTATE_ROOT%release-notes.md" 2>nul
     echo.

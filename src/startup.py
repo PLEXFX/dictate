@@ -16,7 +16,7 @@ import winreg
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 VALUE_NAME = "Dictate"
-LAUNCHER_PATH = Path(__file__).resolve().parent / "run-dictate-hidden.vbs"
+LAUNCHER_PATH = Path(__file__).resolve().parents[1] / "scripts" / "run-dictate-hidden.vbs"
 
 
 def startup_command() -> str:

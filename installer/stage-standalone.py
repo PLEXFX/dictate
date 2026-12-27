@@ -29,6 +29,14 @@ def copy_item(origin: Path, dest: Path) -> None:
         shutil.copy2(origin, dest)
 
 
+def project_file(name: str) -> Path:
+    """Code lives in src, the icon in assets, the changelog and license at the top."""
+    found = [path for path in (ROOT / "src" / name, ROOT / "assets" / name, ROOT / name) if path.is_file()]
+    if len(found) != 1:
+        raise RuntimeError(f"Expected one project file named {name}, found {len(found)}.")
+    return found[0]
+
+
 def stage(publish: Path, output: Path) -> None:
     if platform.system() != "Windows" or platform.machine().lower() not in {"amd64", "x86_64"}:
         raise RuntimeError("The standalone package requires Windows x64.")
@@ -62,10 +70,10 @@ def stage(publish: Path, output: Path) -> None:
     for name in MANIFEST["project_files"]:
         if Path(name).name != name:
             raise ValueError(f"Invalid project file in manifest: {name}")
-        copy_item(ROOT / name, source / name)
-    copy_item(ROOT / "assets", source / "assets")
-    for name in ("icon.ico", "CHANGELOG.md"):
-        copy_item(ROOT / name, internal / name)
+        copy_item(project_file(name), source / name)
+    copy_item(ROOT / "assets" / "fluent", source / "assets" / "fluent")
+    copy_item(ROOT / "assets" / "icon.ico", internal / "icon.ico")
+    copy_item(ROOT / "CHANGELOG.md", internal / "CHANGELOG.md")
     print(f"Staged standalone Dictate using {len(MANIFEST['distributions'])} locked runtime distributions.")
 
 

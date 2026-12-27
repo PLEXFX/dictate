@@ -14,6 +14,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from packaging.version import Version
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
 import ui_bridge
 from version import VERSION
 

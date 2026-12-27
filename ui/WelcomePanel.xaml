@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The body of the welcome popup: the same rows as Settings, for the microphone and for what was found on this PC. -->
+<UserControl
+    x:Class="DictateUI.WelcomePanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:DictateUI">
+
+    <StackPanel Spacing="16">
+        <Grid x:Name="Header" ColumnSpacing="14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Image x:Name="AppIcon" Width="32" Height="32" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Text="Welcome to Dictate" Style="{StaticResource SubtitleTextBlockStyle}" />
+                <Grid ColumnSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Hold" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Border Grid.Column="1" BorderThickness="1" CornerRadius="4" Padding="7,0,7,1" VerticalAlignment="Center"
+                            Background="{ThemeResource ControlFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}">
+                        <TextBlock x:Name="KeyText" FontWeight="SemiBold" />
+                    </Border>
+                    <TextBlock Grid.Column="2" Text="to talk. Your voice stays on this PC." VerticalAlignment="Center" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Grid>
+            </StackPanel>
+        </Grid>
+
+        <local:SettingsGroup x:Name="Rows">
+            <local:SettingsRow x:Name="MicRow" Title="Microphone" Description="Speak to check the level.">
+                <local:SettingsRow.Icon>
+                    <FontIcon Glyph="&#xE720;" FontSize="18" />
+                </local:SettingsRow.Icon>
+                <ComboBox x:Name="MicBox" Width="220" DisplayMemberPath="Label" SelectedValuePath="Key"
+                          AutomationProperties.Name="Microphone" SelectionChanged="OnMicChanged" />
+                <local:SettingsRow.Detail>
+                    <StackPanel Spacing="6">
+                        <local:LevelMeter x:Name="Meter" AutomationProperties.Name="Microphone input level" />
+                        <TextBlock x:Name="MicError" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                    </StackPanel>
+                </local:SettingsRow.Detail>
+            </local:SettingsRow>
+
+            <local:SettingsRow x:Name="FoundRow" Title="This PC" Description="Checking this PC.">
+                <local:SettingsRow.Icon>
+                    <FontIcon Glyph="&#xE977;" FontSize="18" />
+                </local:SettingsRow.Icon>
+                <Button x:Name="ChangeButton" MinWidth="120" AutomationProperties.Name="Change processing and model" Click="OnChange">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock x:Name="ChangeText" Text="Change" />
+                        <FontIcon Glyph="&#xE70D;" FontSize="11" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                            <FontIcon.RenderTransform>
+                                <RotateTransform x:Name="ChevronTurn" />
+                            </FontIcon.RenderTransform>
+                        </FontIcon>
+                    </StackPanel>
+                </Button>
+            </local:SettingsRow>
+            <local:SettingsRow x:Name="DeviceRow" Title="Processing" Visibility="Collapsed">
+                <local:SettingsRow.Icon>
+                    <FontIcon Glyph="&#xE950;" FontSize="18" />
+                </local:SettingsRow.Icon>
+                <ComboBox x:Name="DeviceBox" Width="256" AutomationProperties.Name="Processing" SelectionChanged="OnDeviceChanged" />
+            </local:SettingsRow>
+            <local:SettingsRow x:Name="ModelRow" Title="Model" Visibility="Collapsed">
+                <local:SettingsRow.Icon>
+                    <FontIcon Glyph="&#xE8F1;" FontSize="18" />
+                </local:SettingsRow.Icon>
+                <ComboBox x:Name="ModelBox" Width="256" AutomationProperties.Name="Model" SelectionChanged="OnModelChanged" />
+            </local:SettingsRow>
+
+            <local:SettingsRow x:Name="GpuRow" Title="GPU files" Visibility="Collapsed">
+                <local:SettingsRow.Icon>
+                    <FontIcon Glyph="&#xE896;" FontSize="18" />
+                </local:SettingsRow.Icon>
+                <Button x:Name="GpuButton" Content="Download" MinWidth="120" AutomationProperties.Name="Download GPU files" Click="OnGpuDownload" />
+                <local:SettingsRow.Detail>
+                    <ProgressBar x:Name="GpuBar" Maximum="100" Visibility="Collapsed" AutomationProperties.Name="GPU files download" />
+                </local:SettingsRow.Detail>
+            </local:SettingsRow>
+
+            <local:SettingsRow x:Name="DownloadRow" Title="Speech model download" Visibility="Collapsed">
+                <local:SettingsRow.Icon>
+                    <FontIcon Glyph="&#xE896;" FontSize="18" />
+                </local:SettingsRow.Icon>
+                <local:SettingsRow.Detail>
+                    <ProgressBar x:Name="DownloadBar" Maximum="100" AutomationProperties.Name="Speech model download" />
+                </local:SettingsRow.Detail>
+            </local:SettingsRow>
+        </local:SettingsGroup>
+    </StackPanel>
+</UserControl>

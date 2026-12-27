@@ -8,10 +8,10 @@ antivirus/SmartScreen trigger on top of this build already being unsigned.
 Onedir also maps directly onto the Inno Setup installer's Program Files
 layout with no extra unpacking step.
 
-CUDA DLLs (nvidia-cublas-cu12, nvidia-cudnn-cu12, cuda_nvrtc) are
+The CUDA DLLs (nvidia-cublas-cu12) are
 deliberately NOT collected here. Bundling them made every build/installer
 ~1GB regardless of whether the machine had an NVIDIA card. gpu_runtime.py
-already fetches those exact wheels from PyPI and lays them out under
+already fetches that exact, checked wheel from PyPI and lays them out under
 ``_internal/nvidia/<pkg>/bin`` on demand -- the same path engine.py's
 _register_cuda_dlls() already searches -- so a Core-only build plus that
 on-demand download is now the only path to GPU acceleration, at install

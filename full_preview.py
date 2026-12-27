@@ -249,7 +249,7 @@ def _run(data, pipe, cache, fixture_path, fixture_title, fake_update, fixture_ho
             self.app = app
         def _handle(self, msg):
             if msg.get("type") == "mic_test_start":
-                return self.app._start_mic_test(msg.get("device"))
+                return self.app._start_mic_test(msg.get("device"), live=msg.get("live") is True)
             if msg.get("type") == "mic_test_stop":
                 self.app._stop_mic_test(cancelled=True)
                 return []
@@ -392,7 +392,7 @@ def _run(data, pipe, cache, fixture_path, fixture_title, fake_update, fixture_ho
         def _mic_reply(self, ok, level=0.0, detail=""):
             self._shell.send({"type": "mic_test_result", "ok": ok, "level": level, "detail": detail})
 
-        def _start_mic_test(self, device):
+        def _start_mic_test(self, device, live=False):
             if regular_dictate_running():
                 self._mic_reply(False, detail="Close regular Dictate before testing the microphone here.")
                 return []
@@ -405,6 +405,7 @@ def _run(data, pipe, cache, fixture_path, fixture_title, fake_update, fixture_ho
             mic = FixtureMic() if fixture_path else audio.MicCapture(device)
             self._test_capture = mic
             self._test_peak = 0.0
+            self._test_live = live
             try:
                 mic.start()
                 self._test_started = time.monotonic()
@@ -420,14 +421,17 @@ def _run(data, pipe, cache, fixture_path, fixture_title, fake_update, fixture_ho
         def _tick_mic_test(self):
             if self._test_capture is None:
                 return
-            if fixture_path:
-                power = audio.rms_level(pcm_fixture)
-            else:
-                power = audio.rms_level(self._test_capture.latest_window())
-            level = min(1.0, power * 8)
+            window = pcm_fixture if fixture_path else self._test_capture.latest_window()
+            level = min(1.0, audio.rms_level(window) * 8)
             self._test_peak = max(self._test_peak, level)
-            self._shell.send({"type": "mic_test_level", "v": level})
-            if time.monotonic() - self._test_started >= 2.5:
+            self._shell.send({"type": "mic_test_level", "v": level, "peak": audio.peak_level(window)})
+            elapsed = time.monotonic() - self._test_started
+            if getattr(self, "_test_live", False):
+                if hasattr(self._test_capture, "_frames"):
+                    self._test_capture._frames.clear()
+                if elapsed >= 600:
+                    self._stop_mic_test(cancelled=True)
+            elif elapsed >= 2.5:
                 self._stop_mic_test()
 
         def _stop_mic_test(self, cancelled=False, quiet=False):

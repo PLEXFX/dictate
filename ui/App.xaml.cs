@@ -125,5 +125,13 @@ public partial class App : Application
         _saveTimer.Start();
     }
 
+    // Send a queued change now, before a message that depends on it.
+    public static void FlushSave()
+    {
+        if (!_saveTimer.IsRunning) return;
+        _saveTimer.Stop();
+        Link.SaveSettings(Link.Settings.Clamped());
+    }
+
     public static void RaiseThemeModeChanged() => ThemeModeChanged?.Invoke();
 }

@@ -109,11 +109,12 @@ class GpuRuntimeRecoveryTests(unittest.TestCase):
             complete.mkdir()
             (complete / "model.bin").write_bytes(b"model")
             hub = Mock()
-            hub.snapshot_download.side_effect = [str(broken), str(complete)]
+            # cache check, size check, download
+            hub.snapshot_download.side_effect = [str(broken), [], str(complete)]
             with patch.dict(sys.modules, {"huggingface_hub": hub}):
                 engine._predownload_with_progress("small.en", lambda *_args: None)
-            self.assertEqual(hub.snapshot_download.call_count, 2)
-            self.assertTrue(hub.snapshot_download.call_args_list[1].kwargs["force_download"])
+            self.assertEqual(hub.snapshot_download.call_count, 3)
+            self.assertTrue(hub.snapshot_download.call_args_list[2].kwargs["force_download"])
 
     def test_model_bin_load_error_repairs_and_retries_the_verified_snapshot(self):
         """A nonempty but corrupt weight file must not surface its raw error."""

@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace DictateUI;
 
 // What the tray menu shows, as the engine last said it (ui_shell.RemoteTray.snapshot).
-public sealed record TrayInfo(string Tooltip, string SettingsLabel, bool CopyLast, bool Undo, bool CheckUpdate)
+public sealed record TrayInfo(string Tooltip, string SettingsLabel, bool CopyLast, bool Undo, bool CheckUpdate, bool FinishSetup = false)
 {
     public static readonly TrayInfo Default = new("Dictate", "Settings", false, false, true);
 }
@@ -71,7 +71,7 @@ internal sealed class TrayIcon : IDisposable
 
     private static readonly (string Id, uint Command)[] Commands =
     {
-        ("settings", 1), ("load", 2), ("unload", 3), ("copy_last", 4), ("undo", 5), ("check_update", 6), ("quit", 7),
+        ("settings", 1), ("load", 2), ("unload", 3), ("copy_last", 4), ("undo", 5), ("check_update", 6), ("quit", 7), ("finish_setup", 8),
     };
 
     private readonly string _iconPath;
@@ -185,6 +185,7 @@ internal sealed class TrayIcon : IDisposable
         void Separator() => AppendMenuW(menu, MF_SEPARATOR, UIntPtr.Zero, null);
 
         Item(1, _info.SettingsLabel);
+        if (_info.FinishSetup) Item(8, "Finish setup");
         Separator();
         Item(2, "Load model now");
         Item(3, "Unload model");

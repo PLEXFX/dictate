@@ -19,6 +19,11 @@ public sealed class EngineStatus
     public bool ModelBusy;      // ...and a real percentage is known
     public double? ModelProgress;
     public string ModelDetail = "";
+    public string ModelNote = "";   // why a lesser model is standing in, empty when it isn't
+
+    public string RecommendedCpu = "small.en";
+    public string RecommendedCuda = "large-v3-turbo";
+    public bool GpuOffer;           // the one-time "switch to your GPU?" question is open
 
     public bool HasCuda;
     public bool GpuReady;
@@ -93,6 +98,7 @@ public interface IEngineLink
     void StartUpdate();
     void RestartToInstall();
     void StartGpuDownload();
+    void AnswerGpuOffer(bool switchToGpu);
     void OpenModelFolder();
     void CaptureActive(bool active);
     void PreviewBarWidth(int width);
@@ -212,6 +218,7 @@ public sealed class DemoLink : IEngineLink
         Raise();
     }
 
+    public void AnswerGpuOffer(bool switchToGpu) { Status.GpuOffer = false; Raise(); }
     public void OpenModelFolder() { /* demo: nothing to open */ }
     public void CaptureActive(bool active) { /* demo: no global listener to stand down */ }
     public void PreviewBarWidth(int width) => Shell.RaiseBarPreviewWidth(width);

@@ -7,6 +7,31 @@ and [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.0-beta1] - 2026-12-27
+
+### Added
+
+- The welcome popup shows a live microphone level and what Dictate found on this PC (for example "RTX 4070 SUPER: GPU, Large v3 Turbo"), with Change for processing and model, and a download button when the GPU files are missing.
+- The speech model starts downloading as soon as the popup opens. While a big model downloads, you can finish setup and dictate with Small.
+- A new install picks its model by graphics memory: Large v3 Turbo from 8 GB, Medium from 4 GB, Small at 3 GB, and Small on the CPU otherwise. A model you picked yourself stays picked, and existing settings are not changed.
+- "Finish setup" in the tray menu, and the talk key now reopens the welcome popup if you chose Later.
+- A one-time offer to switch to the GPU for people the old Setup checkbox left on the CPU.
+- A new microphone level meter, in Settings and the welcome popup, that turns red near the loudest level and says when you are too loud.
+- The welcome popup's rows ease in and open smoothly, unless Windows animations are off.
+
+### Changed
+
+- GPU files are now about 550 MB instead of 1.3 GB, because only cuBLAS is needed. Existing GPU files keep working and are not downloaded again.
+- The GPU uses `int8_float16` (`int8` on GTX 10-series and older), which needs much less graphics memory than before with the same accuracy in testing.
+
+### Fixed
+
+- Ticking the GPU box in Setup now ends up on the GPU.
+- If a model will not run on the GPU, Dictate steps down to a lighter one, then to Small on the CPU, and tells you, instead of running the same heavy model on the CPU.
+- The download percentage no longer jumps backwards.
+- The faint box and shadow around the activity bar are gone; only the bar itself is drawn.
+- GPU files are a fixed version and are checked against their SHA-256 before use.
+
 
 ## [1.6.4-beta1] - 2026-12-16
 

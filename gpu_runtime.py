@@ -1,7 +1,7 @@
 """On-demand GPU (CUDA) compute runtime for an installed build.
 
-A Core-only install has no nvidia-cublas-cu12 / nvidia-cudnn-cu12 DLLs on
-disk at all -- they were an optional several-GB installer component. GPU
+A Core-only install has no nvidia-cublas-cu12 DLLs on disk at all -- they
+are an optional download. GPU
 *detection* still works without them (the system's own NVIDIA driver
 answers "is there a CUDA device", not these files), so a Core-only install
 on a real GPU machine can select "GPU" in Settings today and just silently
@@ -9,40 +9,49 @@ fall back to CPU when CTranslate2 can't find the compute libraries. This
 module lets that moment become a real download instead of a silent no-op.
 
 Fetches straight from PyPI rather than re-hosting a copy on every GitHub
-release -- it's the same place `uv pip install` already gets these from,
-and there's nothing to keep in sync across releases.
+release, but only the exact file named below, and only if its SHA-256 matches.
 
-Only meaningful for a frozen (PyInstaller) build. The dev/uv workflow
-already has these three packages as ordinary pyproject.toml dependencies.
+Only cuBLAS is needed: CTranslate2 ships its own small cudnn64_9.dll, and
+Whisper never calls into the rest of cuDNN. Installs from before that was
+known still have cudnn and cuda_nvrtc folders; they are simply left alone.
+
+Only meaningful for a frozen build. The dev/uv workflow already has cuBLAS as
+an ordinary pyproject.toml dependency.
 """
 
 from __future__ import annotations
 
 import importlib
 import importlib.util
-import json
 import os
 import shutil
 import sys
 import tempfile
 import threading
-import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Callable, Optional
 
-from updater import _REQUEST_TIMEOUT, _USER_AGENT, _download
+from updater import _download, _sha256
 
 # Maps each PyPI package to the subdirectory name engine.py's own
-# _register_cuda_dlls() already searches for under nvidia/<name>/bin.
+# _register_cuda_dlls() searches for under nvidia/<name>/bin.
 _PACKAGE_SUBDIRS = {
     "nvidia-cublas-cu12": "cublas",
-    "nvidia-cudnn-cu12": "cudnn",
-    "nvidia-cuda-nvrtc-cu12": "cuda_nvrtc",
 }
-# Mirrors pyproject.toml's own nvidia-cudnn-cu12>=9,<10 ceiling.
-_CUDNN_MAX_MAJOR = 10
+# Each file is pinned: version, address, SHA-256 and size. Changing one means
+# changing installer/download-gpu-runtime.ps1 and uv.lock with it
+# (tests/test_first_run.py checks that all three agree).
+_PINNED_WHEELS = {
+    "nvidia-cublas-cu12": (
+        "12.9.2.10",
+        "https://files.pythonhosted.org/packages/20/e2/fc9a0e985249d873150276d5afb02e39a66817fedbf1a385724393e505ed/"
+        "nvidia_cublas_cu12-12.9.2.10-py3-none-win_amd64.whl",
+        "623f43027d40d44ceadf0043f002bd25cf353e8f13ce90b9a87057019f560661",
+        553162896,
+    ),
+}
 
 
 def _bundled_runtime_dir() -> Path:
@@ -144,51 +153,6 @@ def needs_download(*, gpu_available: bool) -> bool:
     return bool(getattr(sys, "frozen", False) and gpu_available and not is_installed())
 
 
-def _version_tuple(v: str) -> tuple[int, ...]:
-    parts = []
-    for chunk in v.split("."):
-        digits = "".join(c for c in chunk if c.isdigit())
-        parts.append(int(digits) if digits else 0)
-    return tuple(parts)
-
-
-def _latest_win_amd64_wheel(
-    package: str, *, max_major: Optional[int] = None
-) -> Optional[tuple[str, int]]:
-    """The newest win_amd64 wheel URL/size for a package, or None on failure.
-
-    Uses the `releases` map (every version PyPI has ever published) rather
-    than just `info.version`/`urls` (the latest release only), since
-    nvidia-cudnn-cu12 needs to stay under a major-version ceiling that a
-    brand new release could cross.
-    """
-    req = urllib.request.Request(
-        f"https://pypi.org/pypi/{package}/json", headers={"User-Agent": _USER_AGENT}
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=_REQUEST_TIMEOUT) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except Exception:
-        return None
-
-    candidates: list[tuple[tuple[int, ...], str, int]] = []
-    for version, files in (data.get("releases") or {}).items():
-        vt = _version_tuple(version)
-        if not vt or (max_major is not None and vt[0] >= max_major):
-            continue
-        for f in files or []:
-            name = str(f.get("filename", ""))
-            if name.lower().endswith("-win_amd64.whl") and not f.get("yanked"):
-                url = f.get("url")
-                if url:
-                    candidates.append((vt, url, int(f.get("size") or 0)))
-    if not candidates:
-        return None
-    candidates.sort(key=lambda c: c[0])
-    _vt, url, size = candidates[-1]
-    return url, size
-
-
 def download_and_install(
     on_progress: Optional[Callable[[int, int], None]] = None
 ) -> bool:
@@ -196,15 +160,10 @@ def download_and_install(
     just means needs_download() stays true and the caller's existing
     CPU-fallback path (engine.py's GPU-load try/except) handles the rest.
 
-    All three packages download AND extract concurrently on their own
-    thread, each one's extraction starting the moment its own download
-    finishes rather than waiting for the other two -- three HTTP
-    connections at once instead of one at a time, and a wheel already in
-    hand isn't left sitting idle on disk while a sibling is still
-    downloading. ``on_progress`` still reports one combined (bytes-so-far,
-    total-bytes) pair across all three, thread-safely summed, so a caller
-    (engine.py's own throttled callback) sees one smooth number regardless
-    of which package's chunk just landed.
+    Each package downloads and extracts on its own thread. ``on_progress``
+    reports one combined (bytes-so-far, total-bytes) pair, so the caller sees
+    one smooth number. A file whose SHA-256 does not match its pin is never
+    opened.
 
     Builds the full nvidia/ tree in a temp directory first and only then
     swaps it into place with one move, so an interrupted download or a
@@ -214,18 +173,10 @@ def download_and_install(
     if not getattr(sys, "frozen", False):
         return False
 
-    wheels: list[tuple[str, str, int]] = []
-    for package in _PACKAGE_SUBDIRS:
-        max_major = _CUDNN_MAX_MAJOR if package == "nvidia-cudnn-cu12" else None
-        found = _latest_win_amd64_wheel(package, max_major=max_major)
-        if found is None:
-            return False
-        url, size = found
-        wheels.append((package, url, size))
-
-    total = sum(size for _p, _u, size in wheels)
+    wheels = [(package, *_PINNED_WHEELS[package][1:]) for package in _PACKAGE_SUBDIRS]
+    total = sum(size for _p, _u, _sha, size in wheels)
     progress_lock = threading.Lock()
-    done_by_package = {package: 0 for package, _url, _size in wheels}
+    done_by_package = {package: 0 for package, *_rest in wheels}
 
     def report() -> None:
         if on_progress is None or not total:
@@ -240,7 +191,7 @@ def download_and_install(
             extract_root = tmp_path / "nvidia"
             extract_root.mkdir()
 
-            def fetch_and_extract(package: str, url: str, size: int) -> None:
+            def fetch_and_extract(package: str, url: str, digest: str, size: int) -> None:
                 wheel_path = tmp_path / f"{package}.whl"
 
                 def on_chunk(n: int, _total: Optional[int]) -> None:
@@ -249,6 +200,8 @@ def download_and_install(
                     report()
 
                 _download(url, wheel_path, on_chunk)
+                if _sha256(wheel_path) != digest:
+                    raise RuntimeError(f"{package} did not match its expected SHA-256")
                 with progress_lock:
                     done_by_package[package] = size
                 report()
@@ -266,8 +219,7 @@ def download_and_install(
 
             with ThreadPoolExecutor(max_workers=len(wheels)) as executor:
                 futures = [
-                    executor.submit(fetch_and_extract, package, url, size)
-                    for package, url, size in wheels
+                    executor.submit(fetch_and_extract, *wheel) for wheel in wheels
                 ]
                 for future in as_completed(futures):
                     future.result()  # re-raises here if that worker failed

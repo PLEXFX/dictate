@@ -164,7 +164,7 @@ class RemoteTrayTests(unittest.TestCase):
         tray.add_action("check_update", "Check for updates", enabled=True)
         self.assertEqual(
             tray.snapshot(),
-            {"tooltip": "tip", "settings_label": "Settings\tCtrl + Alt + D", "copy_last": False, "undo": False, "check_update": True},
+            {"tooltip": "tip", "settings_label": "Settings\tCtrl + Alt + D", "copy_last": False, "undo": False, "check_update": True, "finish_setup": False},
         )
 
     def test_enabling_an_entry_or_changing_the_tooltip_tells_the_window(self):

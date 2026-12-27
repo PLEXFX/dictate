@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A microphone level meter in segments: the accent colour while speaking, red at the loud end. -->
+<UserControl
+    x:Class="DictateUI.LevelMeter"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <UserControl.Resources>
+        <Style x:Key="Unlit" TargetType="Rectangle">
+            <Setter Property="Fill" Value="{ThemeResource ControlStrongFillColorDisabledBrush}" />
+        </Style>
+        <Style x:Key="UnlitLoud" TargetType="Rectangle">
+            <Setter Property="Fill" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style x:Key="Lit" TargetType="Rectangle">
+            <Setter Property="Fill" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        </Style>
+        <Style x:Key="LitLoud" TargetType="Rectangle">
+            <Setter Property="Fill" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="Segments" Height="12" ColumnSpacing="3" />
+</UserControl>

@@ -13,7 +13,7 @@ Messages to the window (all one JSON object per line):
   bar_clickable {value}                     a locked recording can be finished by clicking the bar
   bar_theme     {dark}
   bar_show, bar_hide
-  tray          {tooltip, settings_label, copy_last, undo, check_update}
+  tray          {tooltip, settings_label, copy_last, undo, check_update, finish_setup}
   balloon       {text, tone, duration_ms}   a Windows notification, only when the person turned them on
 """
 
@@ -213,6 +213,7 @@ class RemoteTray(QObject):
             "copy_last": enabled("copy_last"),
             "undo": enabled("undo"),
             "check_update": enabled("check_update"),
+            "finish_setup": enabled("finish_setup"),
         }
 
     def changed(self) -> None:

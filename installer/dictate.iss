@@ -32,7 +32,7 @@
 ;   ISCC.exe dictate.iss /DMyAppVersion=0.1.0-beta.3
 
 #ifndef MyAppVersion
-#define MyAppVersion "1.6.4-beta1"
+#define MyAppVersion "1.7.0-beta1"
 #endif
 #define MyAppName "Dictate"
 #define MyAppPublisher "PLEXFX"
@@ -280,20 +280,17 @@ begin
     GpuInfoLabel.Caption := 'No NVIDIA graphics card detected -- Dictate will run on CPU.';
 end;
 
-// True once all three CUDA compute-DLL subfolders are actually on disk --
-// mirrors gpu_runtime.py's own is_installed() check (all three bin/
-// folders present), so a re-run (repair install, or a silent self-update
+// True once the cuBLAS folder is on disk -- mirrors gpu_runtime.py's own
+// is_installed() check, so a re-run (repair install, or a silent self-update
 // that still has the task's own Check: passing) never re-downloads files
-// that already made it into place.
+// that already made it into place. Older installs also have cudnn and
+// cuda_nvrtc folders; they count as installed and are left alone.
 function GpuRuntimeInstalled(): Boolean;
 var
   Base: string;
 begin
   Base := ExpandConstant('{app}\_internal\nvidia');
-  Result :=
-    DirExists(Base + '\cublas\bin') and
-    DirExists(Base + '\cudnn\bin') and
-    DirExists(Base + '\cuda_nvrtc\bin');
+  Result := DirExists(Base + '\cublas\bin');
 end;
 
 // Best-effort head start for GpuInfoLabel's promise: run
@@ -407,11 +404,8 @@ begin
     try
       if not WizardIsTaskSelected('autoupdate') then
         Parts.Add('"auto_update_enabled": false');
-      // "auto" -- not a hard "cuda" -- so resolve_device() (engine.py) still
-      // falls back to CPU silently if detection was ever wrong for this PC.
-      if WizardIsTaskSelected('gpuaccel') then
-        Parts.Add('"device": "auto"');
-
+      // No "device" here on purpose: Dictate picks it at first setup from the
+      // GPU files that are really on disk, not from this checkbox.
       if Parts.Count > 0 then
       begin
         Json := '{';
@@ -446,7 +440,7 @@ end;
 
 // --- Uninstall: ask before throwing away downloads ---
 //
-// A speech model can be ~600 MB-1.5 GB and the GPU runtime is ~1.3 GB --
+// A speech model can be ~600 MB-1.5 GB and the GPU runtime is ~550 MB --
 // both real downloads someone would rather not repeat after a plain
 // uninstall/reinstall (troubleshooting a stuck install, moving to a fresh
 // build, whatever). The previous version of this script deleted

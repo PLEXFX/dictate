@@ -67,6 +67,24 @@ def _nvidia_gpu() -> tuple[str, int]:
         return "", 0
 
 
+def default_setup(gpu_usable: bool, vram_mb: int) -> tuple[str, str]:
+    """(Processing, model) to start with on this PC, by total video memory.
+
+    Memory is rounded to whole GB: an "8 GB" card reports a little under that.
+    A card whose size can't be read is treated as a small one.
+    """
+    if not gpu_usable:
+        return "cpu", "small.en"
+    gigabytes = round(vram_mb / 1024) if vram_mb > 0 else 3
+    if gigabytes >= 8:
+        return "cuda", "large-v3-turbo"
+    if gigabytes >= 4:
+        return "cuda", "medium.en"
+    if gigabytes >= 3:
+        return "cuda", "small.en"
+    return "cpu", "small.en"
+
+
 def probe() -> HardwareProfile:
     """Collect the few local facts that affect sensible speech-model choices."""
     gpu_name, vram_mb = _nvidia_gpu()

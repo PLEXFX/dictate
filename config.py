@@ -187,6 +187,15 @@ class Settings:
 
     # --- internal ---
     onboarding_complete: bool = False
+    # A model or Processing choice the person made themselves is never replaced
+    # by this PC's default.
+    model_picked: bool = False
+    device_picked: bool = False
+    # True from the welcome popup until the chosen model has loaded once, so
+    # what is saved is a model that really works on this PC.
+    setup_unverified: bool = False
+    # The one-time "switch to GPU?" offer: "" (not made), "noticed", "answered".
+    gpu_offer: str = ""
 
     def clamped(self) -> "Settings":
         """Return a copy with out-of-range values pulled back into bounds.
@@ -230,6 +239,10 @@ class Settings:
             out.theme_mode, {"system", "light", "dark"}, fallback.theme_mode
         )
         out.onboarding_complete = bool(out.onboarding_complete)
+        out.model_picked = bool(out.model_picked)
+        out.device_picked = bool(out.device_picked)
+        out.setup_unverified = bool(out.setup_unverified)
+        out.gpu_offer = _as_choice(out.gpu_offer, {"", "noticed", "answered"}, "")
         out.sleep_after_minutes = min(
             max(_as_float(out.sleep_after_minutes, fallback.sleep_after_minutes), 0.5),
             240.0,
@@ -258,6 +271,11 @@ def load() -> Settings:
         return Settings()
     if "update_mode" not in raw and "auto_update_enabled" in raw:
         raw["update_mode"] = "manual" if raw["auto_update_enabled"] else "off"
+    # Someone who finished setup before these flags existed keeps their model
+    # and Processing: treat both as their own choice.
+    if raw.get("onboarding_complete"):
+        raw.setdefault("model_picked", True)
+        raw.setdefault("device_picked", True)
     # Ignore obsolete keys such as the old interface preference.
     known = {f for f in Settings.__dataclass_fields__}
     return Settings(**{k: v for k, v in raw.items() if k in known}).clamped()

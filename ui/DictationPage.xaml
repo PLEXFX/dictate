@@ -16,6 +16,14 @@
                 <TextBlock Text="Dictation" Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Text="Your microphone, talk key, and speech preferences." Style="{StaticResource PageDescStyle}" Margin="0,0,0,4" />
 
+                <InfoBar x:Name="GpuOfferBar" Visibility="Collapsed" Severity="Informational" Title="Switch to your graphics card?"
+                         Message="Dictate is using the CPU although your GPU is ready. Your model stays the same."
+                         CloseButtonClick="OnKeepCpu">
+                    <InfoBar.ActionButton>
+                        <Button Content="Switch to GPU" Click="OnSwitchToGpu" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+
                 <TextBlock Text="Recording" Style="{StaticResource SectionStyle}" />
                 <local:SettingsGroup>
                     <local:SettingsRow Title="Microphone" Description="Choose where Dictate listens.">
@@ -28,8 +36,8 @@
                             <StackPanel Spacing="4">
                                 <TextBlock x:Name="MicTestStatus" Visibility="Collapsed" TextWrapping="Wrap"
                                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <ProgressBar x:Name="MicTestLevel" Maximum="100" Visibility="Collapsed"
-                                             AutomationProperties.Name="Microphone input level" />
+                                <local:LevelMeter x:Name="MicTestLevel" Visibility="Collapsed"
+                                                  AutomationProperties.Name="Microphone input level" />
                             </StackPanel>
                         </local:SettingsRow.Detail>
                     </local:SettingsRow>
@@ -47,10 +55,10 @@
                 <TextBlock Text="Transcription" Style="{StaticResource SectionStyle}" />
                 <local:SettingsGroup x:Name="TranscriptionGroup">
                     <local:SettingsRow x:Name="DeviceRow" Title="Processing" Description="Where Dictate runs the speech model.">
-                        <ComboBox x:Name="DeviceBox" Width="200" AutomationProperties.Name="Processing" SelectionChanged="OnDeviceChanged" />
+                        <ComboBox x:Name="DeviceBox" Width="256" AutomationProperties.Name="Processing" SelectionChanged="OnDeviceChanged" />
                     </local:SettingsRow>
                     <local:SettingsRow x:Name="ModelRow" Title="Model" Description="Which speech model to use.">
-                        <ComboBox x:Name="ModelBox" Width="200" AutomationProperties.Name="Model" SelectionChanged="OnModelChanged" />
+                        <ComboBox x:Name="ModelBox" Width="256" AutomationProperties.Name="Model" SelectionChanged="OnModelChanged" />
                     </local:SettingsRow>
                     <local:SettingsRow x:Name="ModelDownloadRow" Title="Speech model download" Description="Preparing Dictate's local speech model…" Visibility="Collapsed">
                         <ProgressBar x:Name="ModelDownloadBar" Width="200" AutomationProperties.Name="Speech model download" />

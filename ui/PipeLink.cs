@@ -20,6 +20,7 @@ public sealed class PipeLink : IEngineLink
     private string _modelDir = "";
     private TaskCompletionSource<(bool Ok, double Level, string Detail)> _micTest;
     private Action<double> _micTestLevel;
+    private Action<string> _meterFailed;   // set while the welcome popup's level bar is running
 
     public Settings Settings { get; private set; }
     public EngineStatus Status { get; } = new();
@@ -106,8 +107,9 @@ public sealed class PipeLink : IEngineLink
                     break;
                 case "focus": FocusRequested?.Invoke(); break;
                 case "devices": ApplyDevices(root); break;
-                case "mic_test_level": _micTestLevel?.Invoke(Number(root, "v") ?? 0); break;
+                case "mic_test_level": _micTestLevel?.Invoke(Number(root, "peak") ?? 0); break; // loudest sample, 0 to 1
                 case "mic_test_result":
+                    if (!Flag(root, "ok") && Str(root, "detail").Length > 0) _meterFailed?.Invoke(Str(root, "detail"));
                     _micTest?.TrySetResult((Flag(root, "ok"), Number(root, "level") ?? 0, Str(root, "detail")));
                     break;
                 case "bar_state":
@@ -156,7 +158,8 @@ public sealed class PipeLink : IEngineLink
     }
 
     private static TrayInfo ReadTray(JsonElement t) =>
-        new(Str(t, "tooltip"), Str(t, "settings_label"), Flag(t, "copy_last"), Flag(t, "undo"), Flag(t, "check_update"));
+        new(Str(t, "tooltip"), Str(t, "settings_label"), Flag(t, "copy_last"), Flag(t, "undo"), Flag(t, "check_update"),
+            Flag(t, "finish_setup"));
 
     private static string Str(JsonElement parent, string name) =>
         parent.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
@@ -196,6 +199,7 @@ public sealed class PipeLink : IEngineLink
         Status.ModelProgress = Number(m, "progress");
         Status.ModelBusy = Status.ModelLoading && Status.ModelProgress != null;
         Status.ModelDetail = m.GetProperty("detail").GetString() ?? "";
+        Status.ModelNote = Str(m, "note");
 
         var g = root.GetProperty("gpu");
         Status.HasCuda = g.GetProperty("has_cuda").GetBoolean();
@@ -208,6 +212,12 @@ public sealed class PipeLink : IEngineLink
         Status.CpuName = h.GetProperty("cpu").GetString() ?? "";
         Status.GpuName = h.GetProperty("gpu").GetString() ?? "";
         Status.VramMb = h.GetProperty("vram_mb").GetInt32();
+        if (h.TryGetProperty("recommended", out var recommended))
+        {
+            Status.RecommendedCpu = Str(recommended, "cpu");
+            Status.RecommendedCuda = Str(recommended, "cuda");
+        }
+        Status.GpuOffer = Flag(root, "gpu_offer");
     }
 
     private static double? Number(JsonElement parent, string name) =>
@@ -283,6 +293,25 @@ public sealed class PipeLink : IEngineLink
         }
     }
 
+    // The welcome popup's level bar: runs until stopped, and the engine keeps none of the audio.
+    internal void StartLiveMeter(string device, Action<double> level, Action<string> failed)
+    {
+        StopLiveMeter();
+        if (!App.NativeHost || _micTest != null) return;
+        _micTestLevel = level;
+        _meterFailed = failed;
+        Send(new { type = "mic_test_start", device, live = true });
+    }
+
+    internal void StopLiveMeter()
+    {
+        if (_meterFailed == null) return;
+        _meterFailed = null;
+        _micTestLevel = null;
+        Command("mic_test_stop");
+    }
+
+    public void AnswerGpuOffer(bool switchToGpu) => Send(new Dictionary<string, object> { ["type"] = "gpu_offer", ["switch"] = switchToGpu });
     public void CheckForUpdates() => Command("check_updates");
     public void StartUpdate() => Command("start_update");
     public void RestartToInstall() => Command("restart_to_install");

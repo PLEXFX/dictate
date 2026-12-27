@@ -341,6 +341,8 @@ class Bridge(QObject):
     update_error = Signal(str)  # a start_update() download/verify/launch failure
     update_current = Signal()  # a manual check found nothing newer
     update_status_changed = Signal()  # live status/progress text changed
+    engine_loaded = Signal(object, str, bool)  # (model, device), fallback note, GPU failed
+    engine_fetch = Signal(str, object)  # background model download: text, fraction or None
     dictated = Signal(str)  # successfully inserted text, kept only in memory
     pasted_into = Signal(int)  # window handle the text landed in, for undo
     undo_finished = Signal(bool)  # an undo attempt finished; True when it landed
@@ -371,6 +373,8 @@ class App:
             self.settings,
             on_state=self.bridge.engine_state.emit,
             on_gpu_status=self.bridge.gpu_status.emit,
+            on_loaded=self.bridge.engine_loaded.emit,
+            on_fetch=self.bridge.engine_fetch.emit,
         )
         # With ui\DictateUI.exe present, the WinUI program normally draws the
         # activity bar, owns the tray icon and shows Settings; these stand-ins forward
@@ -475,6 +479,8 @@ class App:
         self.bridge.open_settings.connect(self._show_settings)
         self.bridge.engine_state.connect(self._on_engine_state)
         self.bridge.gpu_status.connect(self._on_gpu_status)
+        self.bridge.engine_loaded.connect(self._on_engine_loaded)
+        self.bridge.engine_fetch.connect(self._on_fetch)
         self.bridge.finished.connect(self._on_finished)
         self.bridge.command.connect(self._on_command)
         self.bridge.update_available.connect(self._on_update_available)
@@ -530,6 +536,8 @@ class App:
             # case, which otherwise has no visible confirmation at all since
             # Dictate opens straight to the tray with no window.
             QTimer.singleShot(500, self._show_ready_notice)
+        if self.settings.gpu_offer == "" and self._gpu_offer_due():
+            QTimer.singleShot(6500, self._show_gpu_offer)
 
     def _warm_after_launch(self) -> None:
         """Remove Windows sign-in's first-use penalties before the talk key.
@@ -575,6 +583,10 @@ class App:
         )
         self.act_settings.triggered.connect(self._show_settings)
         menu.addAction(self.act_settings)
+        self.act_finish_setup = QAction("Finish setup", menu)
+        self.act_finish_setup.setVisible(not self.settings.onboarding_complete)
+        self.act_finish_setup.triggered.connect(lambda _checked=False: self._show_first_run())
+        menu.addAction(self.act_finish_setup)
         menu.addSeparator()
 
         act_load = QAction("Load model now", menu)
@@ -728,6 +740,12 @@ class App:
     # --- dictation flow ---
 
     def _start_listening(self) -> None:
+        if not self.settings.onboarding_complete:
+            # Setup was put off with "Later". The talk key brings it back
+            # instead of doing nothing.
+            self.hotkeys.cancel_lock()
+            self._show_first_run()
+            return
         if self._busy:
             # Still pasting the last one; ignore the new press. Cancelling the
             # lock too stops a tap here from locking a recording that never
@@ -837,6 +855,8 @@ class App:
             ducker.restore()
 
     def _stop_listening(self, duration: float) -> None:
+        if not self.settings.onboarding_complete:
+            return  # nothing was recorded; see _start_listening
         if self._busy:
             # _start_listening declined this press because the previous
             # dictation is still being transcribed and pasted, so there is no
@@ -930,24 +950,133 @@ class App:
     # --- settings ---
 
     def _show_first_run(self) -> None:
-        dialog = FirstRunDialog(self.settings)
-        if not dialog.exec():
+        if getattr(self, "_setup_open", False):
+            return  # the talk key or tray while the dialog is already up
+        self._setup_open = True
+        try:
+            dialog = FirstRunDialog(self.settings)
+            accepted = dialog.exec()
+        finally:
+            self._setup_open = False
+        if not accepted:
             return
+        self._finish_setup(dialog.input_device)
+        self._show_settings()
+
+    def _plan_setup(self, settings: config.Settings) -> config.Settings:
+        """Processing and model for this PC, keeping anything already chosen.
+
+        Decided from the GPU files that are really on disk, not from a box
+        ticked in Setup.
+        """
+        vram = hardware.probe().vram_mb
+        usable = engine_mod.resolve_device("cuda") == "cuda"
+        device = settings.device if settings.device_picked else hardware.default_setup(usable, vram)[0]
+        model = settings.model_size
+        if not settings.model_picked:
+            model = hardware.default_setup(device == "cuda", vram)[1]
+        return replace(settings, device=device, model_size=model)
+
+    def _prepare_setup(self) -> None:
+        """What the welcome popup shows: this PC's Processing and model, saved and downloading."""
+        planned = self._plan_setup(self.settings)
+        if planned != self.settings:
+            config.save(planned)
+            self._apply_settings(planned)
+        self.engine.fetch(planned.model_size)
+
+    def _on_fetch(self, detail: str, progress: float | None) -> None:
+        """A model downloading in the background: shown on the bar while it is free."""
+        if self._dictation_active or self._ptt_preload_pending or self._busy:
+            return
+        if progress is not None:
+            self._fetch_showing = True
+            self.bar.set_state("loading", detail, progress)
+        elif getattr(self, "_fetch_showing", False):
+            self._fetch_showing = False
+            self.bar.set_state("idle")
+
+    def _finish_setup(self, input_device: str) -> None:
         completed = replace(
-            self.settings,
-            input_device=dialog.input_device,
+            self._plan_setup(self.settings),
+            input_device=input_device,
             onboarding_complete=True,
+            setup_unverified=True,
+            gpu_offer="answered",
         ).clamped()
         config.save(completed)
         updater_mod.mark_whats_new_seen(VERSION)
         self._apply_settings(completed)
-        # A fresh install should begin the default model download right after
-        # setup, not make the first actual dictation discover it. The engine
-        # works on its own thread and reports real byte progress to both the
-        # Settings page and the activity-bar notification.
+        # A fresh install should begin the model download right after setup,
+        # not make the first dictation discover it. The engine works on its own
+        # thread and reports real byte progress to Settings and the bar.
         self._reload_pending = True
-        self._show_settings()
         self.engine.preload()
+
+    def _on_engine_loaded(self, key: tuple[str, str], note: str, gpu_failed: bool) -> None:
+        """Say when a lesser model had to stand in, and record what works at first setup."""
+        told = getattr(self, "_told_fallback", None)
+        if note and note != told:
+            self._told_fallback = note
+            self._notify(note, tone="info", duration_ms=8000)
+        settings = self.settings
+        if not settings.onboarding_complete or not settings.setup_unverified:
+            return
+        if not note:
+            verified = replace(settings, setup_unverified=False)
+        elif gpu_failed:
+            size, device = key
+            verified = replace(
+                settings,
+                setup_unverified=False,
+                model_size=settings.model_size if settings.model_picked else size,
+                device=settings.device if settings.device_picked else device,
+            )
+        else:
+            return  # still waiting for files; nothing has been proven yet
+        config.save(verified)
+        # Not _apply_settings: the model in memory is already the right one, and
+        # applying would unload it to load it again.
+        self.settings = verified
+        self.engine.adopt_settings(verified)
+
+    # --- the one-time offer for someone left on the CPU ---
+
+    def _gpu_offer_due(self) -> bool:
+        """The GPU and its files are here, Dictate is on the CPU, and nobody has been asked."""
+        settings = self.settings
+        if not settings.onboarding_complete or settings.gpu_offer == "answered":
+            return False
+        if settings.device != "cpu" or not gpu_runtime.is_installed():
+            return False
+        if not engine_mod.cuda_available():
+            return False
+        return hardware.default_setup(True, hardware.probe().vram_mb)[0] == "cuda"
+
+    def _show_gpu_offer(self) -> None:
+        if self._dictation_active or self._busy:
+            QTimer.singleShot(5000, self._show_gpu_offer)
+            return
+        if not self._gpu_offer_due():
+            return
+        self._notify(
+            "Dictate is using the CPU. Click to switch to your GPU.",
+            on_click=self._show_settings,
+            duration_ms=10000,
+        )
+        self.settings = replace(self.settings, gpu_offer="noticed")
+        config.save(self.settings)
+
+    def _answer_gpu_offer(self, switch: bool) -> None:
+        if not self._gpu_offer_due():
+            return
+        new = replace(self.settings, gpu_offer="answered")
+        if switch:
+            new = replace(new, device="cuda", device_picked=True)
+        config.save(new)
+        self._apply_settings(new)
+        if switch:
+            self.engine.preload()
 
     def _on_engine_state(
         self, state: str, detail: str, progress: float | None = None
@@ -1004,6 +1133,9 @@ class App:
         """
         if self.settings_window:
             self.settings_window.refresh_status()
+        settings = getattr(self, "settings", None)
+        if not downloading and settings is not None and self._ui_setup_pending():
+            self._prepare_setup()  # the GPU files may have just made a GPU model possible
         if self._dictation_active or self._ptt_preload_pending:
             return
         if downloading:
@@ -1017,6 +1149,10 @@ class App:
                 self.bar.set_state("error", "GPU download failed.")
             else:
                 self.bar.set_state("loaded", "GPU acceleration ready")
+
+    def _ui_setup_pending(self) -> bool:
+        """The welcome popup (which only the installed app has) is not finished yet."""
+        return False
 
     def _show_settings(self) -> None:
         if self._ui_mode:
@@ -1047,6 +1183,10 @@ class App:
             "settings", f"Settings\t{hotkeys_mod.format_combo(self.settings.settings_hotkey)}"
         )
         self.act_settings.triggered.connect(self._show_settings)
+        self.act_finish_setup = self.tray.add_action(
+            "finish_setup", "Finish setup", enabled=not self.settings.onboarding_complete
+        )
+        self.act_finish_setup.triggered.connect(self._show_first_run)
         act_load = self.tray.add_action("load", "Load model now")
         act_load.triggered.connect(self.engine.preload)
         act_unload = self.tray.add_action("unload", "Unload model")
@@ -1172,6 +1312,8 @@ class App:
             shell_snapshot=self._shell_snapshot,
             tray_action=self.tray.trigger,
             bar_clicked=self.bar.handle_click,
+            gpu_offer_due=self._gpu_offer_due,
+            answer_gpu_offer=self._answer_gpu_offer,
         )
 
     def _save_settings_from_ui(self, new: config.Settings) -> None:
@@ -1187,11 +1329,22 @@ class App:
                 new = replace(new, start_with_windows=old.start_with_windows)
                 if asdict(new) == asdict(old):
                     return
+        if new.model_size != old.model_size:
+            new = replace(new, model_picked=True)
+        if new.device != old.device:
+            new = replace(new, device_picked=True, gpu_offer="answered")
+            if not new.model_picked:
+                # Changing Processing brings that device's usual model with it.
+                new = replace(new, model_size=hardware.default_setup(
+                    new.device == "cuda", hardware.probe().vram_mb)[1])
         needs_reload = (new.model_size, new.device) != (old.model_size, old.device)
         config.save(new)
         self._apply_settings(new)
         if needs_reload:
-            self.engine.preload()
+            if new.onboarding_complete:
+                self.engine.preload()
+            else:
+                self.engine.fetch(new.model_size)  # still in the welcome popup
 
     def _close_winui(self) -> None:
         self._quitting = True
@@ -1282,6 +1435,11 @@ class App:
         if (settings.model_size, settings.device) != (old.model_size, old.device):
             self._reload_pending = True
         self.settings = settings
+        finish = getattr(self, "act_finish_setup", None)
+        if finish is not None:
+            finish.setEnabled(not settings.onboarding_complete)
+            if isinstance(finish, QAction):
+                finish.setVisible(not settings.onboarding_complete)
         self._apply_appearance()
         if settings.update_mode != old.update_mode:
             self.updater.set_mode(settings.update_mode)

@@ -147,7 +147,10 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(hello["version"], "9.9.9")
         self.assertEqual(hello["model_dir"], r"C:\models")
         self.assertEqual(hello["settings"], asdict(rig.settings))
-        self.assertEqual(hello["status"]["hardware"], {"cpu": "Ryzen", "gpu": "RTX", "vram_mb": 12282})
+        self.assertEqual(hello["status"]["hardware"], {
+            "cpu": "Ryzen", "gpu": "RTX", "vram_mb": 12282,
+            "recommended": {"cpu": "small.en", "cuda": "large-v3-turbo"},
+        })
 
     def test_status_maps_engine_gpu_and_updater(self):
         rig = Rig()
@@ -158,7 +161,7 @@ class StatusTests(unittest.TestCase):
         rig.updater.last_checked_at = 1730000000.0
         rig.needs_gpu = True
         status = rig.bridge.status()
-        self.assertEqual(status["model"], {"state": "loading", "detail": "Downloading Small", "progress": 0.4})
+        self.assertEqual(status["model"], {"state": "loading", "detail": "Downloading Small", "progress": 0.4, "note": ""})
         self.assertEqual(
             status["gpu"],
             {"has_cuda": True, "ready": False, "downloading": True, "progress": 0.25, "error": "nope"},
@@ -186,7 +189,10 @@ class StatusTests(unittest.TestCase):
         rig.host.hardware = lambda: (_ for _ in ()).throw(OSError("no nvidia-smi"))
         rig.host.cuda_available = lambda: (_ for _ in ()).throw(RuntimeError("boom"))
         status = rig.bridge.status()
-        self.assertEqual(status["hardware"], {"cpu": "", "gpu": "", "vram_mb": 0})
+        self.assertEqual(status["hardware"], {
+            "cpu": "", "gpu": "", "vram_mb": 0,
+            "recommended": {"cpu": "small.en", "cuda": "small.en"},
+        })
         self.assertFalse(status["gpu"]["has_cuda"])
 
     def test_no_updater_reads_as_idle(self):

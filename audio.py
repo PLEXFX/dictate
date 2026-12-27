@@ -32,6 +32,13 @@ VIS_WINDOW = 1024  # samples handed to the visualizer; ~64 ms at 16 kHz
 SILENCE_RMS_THRESHOLD = 0.004
 
 
+def peak_level(clip: np.ndarray) -> float:
+    """The loudest sample of a clip, 0 to 1: what a level meter shows."""
+    if clip.size == 0:
+        return 0.0
+    return float(min(1.0, np.max(np.abs(clip))))
+
+
 def rms_level(clip: np.ndarray) -> float:
     """Root-mean-square amplitude of a captured clip, used for silence checks."""
     if clip.size == 0:

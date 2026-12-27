@@ -306,50 +306,46 @@ public sealed partial class SettingsWindow : Window
         GoTo(_chipTarget);
     }
 
+    private bool _onboardingOpen;
+
     internal async Task PresentOnboardingAsync(PipeLink pipe)
     {
-        for (int i = 0; i < 100 && Root.XamlRoot == null; ++i)
-            await Task.Delay(25);
-        if (Root.XamlRoot == null) return;
-        var mic = new ComboBox { Header = "Microphone", DisplayMemberPath = "Label", SelectedValuePath = "Key", MinWidth = 280 };
-        var devices = new List<InputDevice> { new("", "Windows default") };
-        mic.ItemsSource = devices;
-        mic.SelectedIndex = 0;
-        var body = new StackPanel { Spacing = 12, MaxWidth = 440 };
-        body.Children.Add(new TextBlock
-        {
-            Text = $"Hold {HotkeyText.Format(App.Link.Settings.PttKey)} to talk. Dictate turns your voice into text on this PC.",
-            TextWrapping = TextWrapping.Wrap,
-        });
-        body.Children.Add(mic);
-        body.Children.Add(new TextBlock
-        {
-            Text = "Dictate downloads your speech model on first setup if it isn't already on this PC.",
-            TextWrapping = TextWrapping.Wrap,
-        });
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme,
-            Title = "Welcome to Dictate", Content = body,
-            PrimaryButtonText = "Start setup", CloseButtonText = "Later",
-            DefaultButton = ContentDialogButton.Primary,
-        };
-        dialog.Opened += (_, _) => App.Note("Native welcome dialog opened");
-        var showing = DialogRim.ShowAsync(dialog);
+        if (_onboardingOpen) return; // the talk key or tray while the popup is already up
+        _onboardingOpen = true;
+        WelcomePanel panel = null;
+        void Closing(object sender, WindowEventArgs args) => panel?.Stop();
         try
         {
-            devices.AddRange(await pipe.GetInputDevicesAsync());
-            if (!showing.IsCompleted)
+            for (int i = 0; i < 100 && Root.XamlRoot == null; ++i)
+                await Task.Delay(25);
+            if (Root.XamlRoot == null) return;
+            panel = new WelcomePanel(pipe) { Width = Math.Max(300, Math.Min(600, Root.ActualWidth - 96)) };
+            var dialog = new ContentDialog
             {
-                var selected = (mic.SelectedItem as InputDevice)?.Key ?? "";
-                mic.ItemsSource = devices.ToArray();
-                mic.SelectedValue = selected;
-                if (mic.SelectedIndex < 0) mic.SelectedIndex = 0;
-            }
+                XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme,
+                Content = panel, // the panel carries its own heading, so it can enter with the rows
+                PrimaryButtonText = "Finish setup", CloseButtonText = "Later",
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            dialog.Resources["ContentDialogMaxWidth"] = 660d;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(dialog, "Welcome to Dictate");
+            dialog.Opened += (_, _) => App.Note("Native welcome dialog opened");
+            Closed += Closing;
+            var showing = DialogRim.ShowAsync(dialog);
+            await panel.StartAsync();
+            var result = await showing;
+            panel.Stop();
+            App.FlushSave();
+            if (result == ContentDialogResult.Primary)
+                pipe.CompleteOnboarding(panel.Microphone);
         }
-        catch (Exception ex) { App.Log("Enumerate welcome microphones", ex); }
-        if (await showing == ContentDialogResult.Primary)
-            pipe.CompleteOnboarding((mic.SelectedItem as InputDevice)?.Key ?? "");
+        catch (Exception ex) { App.Log("Welcome dialog", ex); }
+        finally
+        {
+            panel?.Stop();
+            Closed -= Closing;
+            _onboardingOpen = false;
+        }
     }
 
     internal async Task PresentUpdateDialogAsync(Action presented)

@@ -14,6 +14,7 @@ Engine to window:
 Window to engine:
   save_settings        the whole settings object; clamped here, applied like the old window did
   check_updates, start_update, restart_to_install, start_gpu_download
+  gpu_offer {switch}   the answer to the one-time "switch to your GPU?" offer
   tray_action {id}     a tray menu entry was chosen (settings, load, unload, copy_last, undo, check_update, quit)
   bar_clicked          the bar was clicked while it was armed
   capture              {"active": bool} stand the global hotkeys down while a key is recorded
@@ -37,6 +38,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 import config
+import hardware
 
 POLL_MS = 250
 MAX_LINE_BYTES = 1_000_000  # a settings object is about 1 KB; anything near this is not ours
@@ -66,20 +68,26 @@ class UiHost:
     shell_snapshot: Callable[[], dict] = lambda: {}   # tray and bar state for a newly connected window
     tray_action: Callable[[str], None] = lambda action_id: None
     bar_clicked: Callable[[], None] = lambda: None
+    gpu_offer_due: Callable[[], bool] = lambda: False
+    answer_gpu_offer: Callable[[bool], None] = lambda switch: None
+
+
+# The engine's own records. The window never writes them.
+_ENGINE_ONLY = {"onboarding_complete", "model_picked", "device_picked", "setup_unverified", "gpu_offer"}
 
 
 def settings_from_dict(raw: object, current: config.Settings) -> Optional[config.Settings]:
     """Build settings from the window's object: known fields only, then clamped.
 
-    Anything missing keeps the engine's value. ``onboarding_complete`` is the
-    engine's own record of the first-run dialog, so the window cannot change it.
+    Anything missing keeps the engine's value, and the engine's own records
+    (``_ENGINE_ONLY``) cannot be changed from the window.
     """
     if not isinstance(raw, dict):
         return None
     known = config.Settings.__dataclass_fields__
     merged = asdict(current)
     for key, value in raw.items():
-        if key in known and key != "onboarding_complete":
+        if key in known and key not in _ENGINE_ONLY:
             merged[key] = value
     try:
         return config.Settings(**merged).clamped()
@@ -120,6 +128,9 @@ class UiBridge:
     def status(self) -> dict:
         engine = self._host.engine
         state, detail, progress = engine.last_status
+        fetch = getattr(engine, "fetch_status", None)
+        if isinstance(fetch, tuple):  # a background model download outranks "asleep"
+            state, detail, progress = "loading", fetch[0], fetch[1]
         gpu_downloading, gpu_progress = getattr(engine, "gpu_status", (False, None))
         has_cuda = self._cuda()
         updater = self._host.updater
@@ -131,7 +142,10 @@ class UiBridge:
         return {
             "type": "status",
             "update": {"state": u_state, "detail": u_detail, "progress": u_progress, "checked_at": checked},
-            "model": {"state": state, "detail": detail, "progress": progress},
+            "model": {
+                "state": state, "detail": detail, "progress": progress,
+                "note": str(getattr(engine, "fallback_note", "") or ""),
+            },
             "gpu": {
                 "has_cuda": has_cuda,
                 "ready": has_cuda and not self._host.gpu_needs_download(),
@@ -140,6 +154,7 @@ class UiBridge:
                 "error": str(getattr(engine, "gpu_error", "") or ""),
             },
             "hardware": self._hardware_info(),
+            "gpu_offer": bool(self._host.gpu_offer_due()),
         }
 
     def poll(self) -> list[dict]:
@@ -175,7 +190,13 @@ class UiBridge:
                 }
             except Exception:
                 self._hardware = {"cpu": "", "gpu": "", "vram_mb": 0}
-        return self._hardware
+        # Which model is marked Recommended for each Processing choice.
+        vram = self._hardware["vram_mb"]
+        recommended = {
+            "cpu": hardware.default_setup(False, vram)[1],
+            "cuda": hardware.default_setup(self._cuda(), vram)[1],
+        }
+        return {**self._hardware, "recommended": recommended}
 
     # --- what comes from the window ---
 
@@ -219,6 +240,9 @@ class UiBridge:
             start = getattr(host.engine, "start_gpu_download", None)
             if start is not None:
                 start()
+        elif kind == "gpu_offer":
+            if isinstance(msg.get("switch"), bool):
+                host.answer_gpu_offer(msg["switch"])
         elif kind == "capture":
             host.set_capture_active(bool(msg.get("active")))
         elif kind == "preview":

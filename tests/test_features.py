@@ -468,7 +468,7 @@ class EngineGpuDownloadTests(unittest.TestCase):
             ),
             patch.object(engine, "_register_cuda_dlls"),
             patch.object(eng, "_download_with_progress"),
-            patch("faster_whisper.WhisperModel", return_value=Mock()),
+            patch("faster_whisper.WhisperModel", return_value=Mock(**{"transcribe.return_value": ([], None)})),
         ):
             eng.ensure_loaded()
         self.assertEqual(calls, [])
@@ -572,11 +572,11 @@ class ModelStorageTests(unittest.TestCase):
         import engine
 
         hub = Mock()
-        hub.snapshot_download.side_effect = [RuntimeError("not cached"), None]
+        hub.snapshot_download.side_effect = [RuntimeError("not cached"), [], None]
         with patch.dict(sys.modules, {"huggingface_hub": hub}):
             engine._predownload_with_progress("small.en", lambda *_args: None)
 
-        self.assertEqual(hub.snapshot_download.call_count, 2)
+        self.assertEqual(hub.snapshot_download.call_count, 3)
         for call in hub.snapshot_download.call_args_list:
             self.assertEqual(call.kwargs["cache_dir"], config.model_dir())
 
@@ -585,85 +585,6 @@ def _fake_wheel_zip(path: Path, subdir: str, dll_names: list[str]) -> None:
         for name in dll_names:
             zf.writestr(f"nvidia/{subdir}/bin/{name}", b"fake-dll-bytes")
         zf.writestr(f"nvidia/{subdir}/include/header.h", b"not-a-dll")
-
-
-class GpuRuntimeVersionTests(unittest.TestCase):
-    def test_version_tuple_parses_dotted_numbers(self):
-        self.assertEqual(gpu_runtime._version_tuple("12.9.86"), (12, 9, 86))
-        self.assertEqual(gpu_runtime._version_tuple("9.24.0.43"), (9, 24, 0, 43))
-
-    def test_latest_wheel_picks_highest_version_under_the_ceiling(self):
-        payload = json.dumps(
-            {
-                "releases": {
-                    "9.1.0": [
-                        {
-                            "filename": "pkg-9.1.0-py3-none-win_amd64.whl",
-                            "url": "https://x/9.1.0.whl",
-                            "size": 100,
-                        }
-                    ],
-                    "9.24.0.43": [
-                        {
-                            "filename": "pkg-9.24.0.43-py3-none-win_amd64.whl",
-                            "url": "https://x/9.24.whl",
-                            "size": 200,
-                        }
-                    ],
-                    "10.0.0": [
-                        {
-                            "filename": "pkg-10.0.0-py3-none-win_amd64.whl",
-                            "url": "https://x/10.0.whl",
-                            "size": 300,
-                        }
-                    ],
-                }
-            }
-        ).encode("utf-8")
-        with patch.object(
-            gpu_runtime.urllib.request, "urlopen", return_value=_fake_response(payload)
-        ):
-            result = gpu_runtime._latest_win_amd64_wheel("pkg", max_major=10)
-        self.assertEqual(result, ("https://x/9.24.whl", 200))
-
-    def test_latest_wheel_ignores_yanked_and_non_windows_files(self):
-        payload = json.dumps(
-            {
-                "releases": {
-                    "2.0.0": [
-                        {
-                            "filename": "pkg-2.0.0-py3-none-manylinux.whl",
-                            "url": "https://x/linux.whl",
-                            "size": 50,
-                        },
-                        {
-                            "filename": "pkg-2.0.0-py3-none-win_amd64.whl",
-                            "url": "https://x/yanked.whl",
-                            "size": 60,
-                            "yanked": True,
-                        },
-                    ],
-                    "1.0.0": [
-                        {
-                            "filename": "pkg-1.0.0-py3-none-win_amd64.whl",
-                            "url": "https://x/1.0.whl",
-                            "size": 70,
-                        }
-                    ],
-                }
-            }
-        ).encode("utf-8")
-        with patch.object(
-            gpu_runtime.urllib.request, "urlopen", return_value=_fake_response(payload)
-        ):
-            result = gpu_runtime._latest_win_amd64_wheel("pkg")
-        self.assertEqual(result, ("https://x/1.0.whl", 70))
-
-    def test_latest_wheel_returns_none_on_network_failure(self):
-        with patch.object(
-            gpu_runtime.urllib.request, "urlopen", side_effect=OSError("offline")
-        ):
-            self.assertIsNone(gpu_runtime._latest_win_amd64_wheel("pkg"))
 
 
 class GpuRuntimeStateTests(unittest.TestCase):
@@ -719,10 +640,6 @@ class InstallerGpuScriptSyncTests(unittest.TestCase):
         for package, subdir in gpu_runtime._PACKAGE_SUBDIRS.items():
             self.assertIn(package, text)
             self.assertIn(subdir, text)
-
-    def test_script_uses_the_same_cudnn_major_ceiling(self):
-        text = self._script_text()
-        self.assertIn(f"MaxMajor = {gpu_runtime._CUDNN_MAX_MAJOR}", text)
 
 
 class InstallerUninstallPreservesDownloadsTests(unittest.TestCase):
@@ -799,77 +716,66 @@ class GpuRuntimeInstallTests(unittest.TestCase):
     def test_not_frozen_download_is_a_noop(self):
         self.assertFalse(gpu_runtime.download_and_install())
 
-    def test_builds_the_full_tree_atomically(self):
+    @staticmethod
+    def _download(fill):
+        """Run download_and_install() on wheels made by ``fill`` and pinned to their own hash."""
         with tempfile.TemporaryDirectory() as d:
             target = Path(d) / "install" / "nvidia"
-
-            def fake_latest(package, max_major=None):
-                return (f"https://x/{package}.whl", 10)
+            source = Path(d) / "source.whl"
+            fill(source)
+            data = source.read_bytes()
+            pin = ("1", "https://x/pkg.whl", hashlib.sha256(data).hexdigest(), len(data))
 
             def fake_download(url, dest, on_progress):
-                package = url.rsplit("/", 1)[-1].removesuffix(".whl")
-                subdir = gpu_runtime._PACKAGE_SUBDIRS[package]
-                _fake_wheel_zip(dest, subdir, [f"{subdir}64.dll"])
-                if on_progress:
-                    on_progress(10, 10)
+                dest.write_bytes(data)
+                on_progress(len(data), len(data))
 
             progress_calls = []
             with (
                 patch.object(gpu_runtime.sys, "frozen", True, create=True),
                 patch.object(gpu_runtime, "runtime_dir", return_value=target),
-                patch.object(
-                    gpu_runtime, "_latest_win_amd64_wheel", side_effect=fake_latest
-                ),
+                patch.dict(gpu_runtime._PINNED_WHEELS, {"nvidia-cublas-cu12": pin}),
                 patch.object(gpu_runtime, "_download", side_effect=fake_download),
             ):
                 result = gpu_runtime.download_and_install(
                     lambda n, t: progress_calls.append((n, t))
                 )
+            return (
+                result,
+                (target / "cublas" / "bin").is_dir(),
+                (target / "cublas" / "include").exists(),
+                progress_calls,
+                len(data),
+            )
 
-            self.assertTrue(result)
-            for subdir in gpu_runtime._PACKAGE_SUBDIRS.values():
-                self.assertTrue((target / subdir / "bin").is_dir())
-                # Only bin/* was extracted from each wheel -- confirms the
-                # zip-member filter actually narrows what lands on disk
-                # rather than unpacking the whole wheel.
-                self.assertFalse((target / subdir / "include").exists())
-            self.assertTrue(progress_calls)
-            self.assertEqual(progress_calls[-1], (30, 30))
-
-    def test_fails_cleanly_when_a_wheel_lookup_fails(self):
-        with tempfile.TemporaryDirectory() as d:
-            target = Path(d) / "install" / "nvidia"
-            with (
-                patch.object(gpu_runtime.sys, "frozen", True, create=True),
-                patch.object(gpu_runtime, "runtime_dir", return_value=target),
-                patch.object(gpu_runtime, "_latest_win_amd64_wheel", return_value=None),
-            ):
-                result = gpu_runtime.download_and_install()
-        self.assertFalse(result)
-        self.assertFalse(target.exists())
+    def test_builds_the_tree_from_bin_files_only(self):
+        result, has_bin, has_include, progress, size = self._download(
+            lambda path: _fake_wheel_zip(path, "cublas", ["cublas64_12.dll"])
+        )
+        self.assertTrue(result)
+        self.assertTrue(has_bin)
+        self.assertFalse(has_include)
+        self.assertEqual(progress[-1], (size, size))
 
     def test_fails_cleanly_when_a_wheel_has_no_matching_files(self):
+        def fill(path):
+            with zipfile.ZipFile(path, "w") as zf:
+                zf.writestr("unrelated/file.txt", b"nothing useful here")
+
+        result, has_bin, *_rest = self._download(fill)
+        self.assertFalse(result)
+        self.assertFalse(has_bin)
+
+    def test_fails_cleanly_when_the_download_fails(self):
         with tempfile.TemporaryDirectory() as d:
             target = Path(d) / "install" / "nvidia"
-
-            def fake_latest(package, max_major=None):
-                return (f"https://x/{package}.whl", 10)
-
-            def fake_download_empty(url, dest, on_progress):
-                with zipfile.ZipFile(dest, "w") as zf:
-                    zf.writestr("unrelated/file.txt", b"nothing useful here")
-
             with (
                 patch.object(gpu_runtime.sys, "frozen", True, create=True),
                 patch.object(gpu_runtime, "runtime_dir", return_value=target),
-                patch.object(
-                    gpu_runtime, "_latest_win_amd64_wheel", side_effect=fake_latest
-                ),
-                patch.object(gpu_runtime, "_download", side_effect=fake_download_empty),
+                patch.object(gpu_runtime, "_download", side_effect=OSError("offline")),
             ):
-                result = gpu_runtime.download_and_install()
-        self.assertFalse(result)
-        self.assertFalse(target.exists())
+                self.assertFalse(gpu_runtime.download_and_install())
+            self.assertFalse(target.exists())
 
 
 class SettingsMigrationTests(unittest.TestCase):
@@ -1260,7 +1166,7 @@ class PttWarmStartTests(unittest.TestCase):
         app._reload_pending = False
         app._gpu_download_showing = False
         app._update_showing = False
-        app.settings = config.Settings()
+        app.settings = config.Settings(onboarding_complete=True)
         app.meter = Mock()
         app.mic = Mock()
         app.cues = Mock()
@@ -1541,6 +1447,7 @@ class PttWarmStartTests(unittest.TestCase):
         app._show_settings = Mock()
 
         with (
+            patch.object(main.engine_mod, "resolve_device", return_value="cpu"),
             patch.object(main, "FirstRunDialog", return_value=dialog),
             patch.object(main.config, "save") as save,
             patch.object(main.updater_mod, "mark_whats_new_seen") as mark_seen,
@@ -1692,7 +1599,7 @@ class UndoLastPasteTests(unittest.TestCase):
         app.hotkeys = Mock()
         app.hotkeys.watched_hits.return_value = 0
         app.bar = Mock()
-        app.settings = config.Settings()
+        app.settings = config.Settings(onboarding_complete=True)
         app.tray = Mock()
         app.act_undo = Mock()
         app.undo_expiry_timer = Mock()
@@ -1886,7 +1793,7 @@ class ConsoleCommandTests(unittest.TestCase):
         import main
 
         app = main.App.__new__(main.App)
-        app.settings = config.Settings()
+        app.settings = config.Settings(onboarding_complete=True)
         app.engine = Mock()
         app.engine.state = "ready"
         app.engine.active_device = "cpu"
@@ -1959,6 +1866,7 @@ class StopListeningTests(unittest.TestCase):
         import main
 
         app = main.App.__new__(main.App)
+        app.settings = config.Settings(onboarding_complete=True)
         app._busy = False
         app._dictation_active = True
         app._start_cue_at = 0.0
@@ -2055,7 +1963,7 @@ class LastDictationTests(unittest.TestCase):
         app._last_dictation = ""
         app.act_copy_last = Mock()
         app.bar = Mock()
-        app.settings = config.Settings()
+        app.settings = config.Settings(onboarding_complete=True)
         app.tray = Mock()
         app._clipboard_restore = None
         app._clipboard_restore_timer = Mock()
@@ -3997,6 +3905,7 @@ class BarClickWiringTests(unittest.TestCase):
         import main
 
         app = main.App.__new__(main.App)
+        app.settings = config.Settings(onboarding_complete=True)
         app.hotkeys = Mock()
         app.bar = Mock()
         app.lock_limit_timer = Mock()
@@ -5226,6 +5135,7 @@ class DictationDeliveryTests(unittest.TestCase):
         import main
 
         app = main.App.__new__(main.App)
+        app.settings = config.Settings(onboarding_complete=True)
         app._busy = True
         app._dictation_active = False
         app.bar = Mock()

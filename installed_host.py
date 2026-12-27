@@ -1,7 +1,6 @@
 """Run the installed Dictate engine inside the native Windows application."""
 from __future__ import annotations
 
-from dataclasses import replace
 import ctypes
 from ctypes import wintypes
 import os
@@ -41,6 +40,7 @@ def _can_idle_update(app):
             or app._settings_pending or app._dictation_active or app._busy or app._test_capture is not None
             or app._ptt_preload_pending or app._startup_preload_pending or app._reload_pending
             or app._clipboard_restore is not None or app.engine.gpu_status[0]
+            or getattr(app.engine, "fetching", False) is True
             or app.engine.last_status[0] in ("loading", "transcribing")
             or app.hotkeys.active_for_idle_update()):
         return False
@@ -147,6 +147,8 @@ def _run(pipe, isolated):
                 opened = msg.get("opened")
                 if isinstance(opened, bool):
                     self.app._native_settings_open = opened
+                    if not opened:  # the popup's level bar must not keep the mic open
+                        self.app._stop_mic_test(cancelled=True, quiet=True)
                 return []
             if msg.get("type") == "quiet_update_notice_presented":
                 if self.app._quiet_update_pending:
@@ -154,7 +156,7 @@ def _run(pipe, isolated):
                     updater.consume_update_notice(main.VERSION)
                 return []
             if msg.get("type") == "mic_test_start":
-                return self.app._start_mic_test(msg.get("device"))
+                return self.app._start_mic_test(msg.get("device"), live=msg.get("live") is True)
             if msg.get("type") == "mic_test_stop":
                 self.app._stop_mic_test(cancelled=True)
                 return []
@@ -241,19 +243,18 @@ def _run(pipe, isolated):
             self._shown_update_toasts.add(version)
             self._notify("New update available", duration_ms=2500)
 
+        def _ui_setup_pending(self):
+            return not self.settings.onboarding_complete
+
         def _show_first_run(self):
+            self._prepare_setup()
             self._shell.send({"type": "show_onboarding"})
 
         def complete_onboarding(self, device):
             if self.settings.onboarding_complete or not isinstance(device, str) or len(device) > 512:
                 return
-            settings = replace(self.settings, input_device=device, onboarding_complete=True).clamped()
-            main.config.save(settings)
-            updater.mark_whats_new_seen(main.VERSION)
-            self._apply_settings(settings)
+            self._finish_setup(device)
             print("[dictate] native onboarding completed", flush=True)
-            self._reload_pending = True
-            self.engine.preload()
 
         def _show_update_complete(self):
             self._shell.send({"type": "show_update_dialog"})
@@ -296,7 +297,11 @@ def _run(pipe, isolated):
                 self._queue_update_toast()
 
         def _start_listening(self):
-            if not self.settings.onboarding_complete or self._test_capture is not None or self._busy:
+            if not self.settings.onboarding_complete:
+                self.hotkeys.cancel_lock()
+                self._show_first_run()
+                return
+            if self._test_capture is not None or self._busy:
                 self.hotkeys.cancel_lock()
                 return
             target = allowed_target()
@@ -332,7 +337,7 @@ def _run(pipe, isolated):
         def _mic_reply(self, ok, level=0.0, detail=""):
             self._shell.send({"type": "mic_test_result", "ok": ok, "level": level, "detail": detail})
 
-        def _start_mic_test(self, device):
+        def _start_mic_test(self, device, live=False):
             if not isinstance(device, str):
                 self._mic_reply(False, detail="Choose a microphone first.")
                 return []
@@ -342,6 +347,7 @@ def _run(pipe, isolated):
             mic = audio.MicCapture(device)
             self._test_capture = mic
             self._test_peak = 0.0
+            self._test_live = live  # the welcome popup's level bar runs until it closes
             try:
                 mic.start()
                 self._test_started = time.monotonic()
@@ -357,11 +363,18 @@ def _run(pipe, isolated):
         def _tick_mic_test(self):
             if self._test_capture is None:
                 return
-            power = audio.rms_level(self._test_capture.latest_window())
-            level = min(1.0, power * 8)
+            window = self._test_capture.latest_window()
+            level = min(1.0, audio.rms_level(window) * 8)
             self._test_peak = max(self._test_peak, level)
-            self._shell.send({"type": "mic_test_level", "v": level})
-            if time.monotonic() - self._test_started >= 2.5:
+            self._shell.send({"type": "mic_test_level", "v": level, "peak": audio.peak_level(window)})
+            elapsed = time.monotonic() - self._test_started
+            if getattr(self, "_test_live", False):
+                # Only the meter is wanted: keep no audio, and never listen forever.
+                if hasattr(self._test_capture, "_frames"):
+                    self._test_capture._frames.clear()
+                if elapsed >= 600:
+                    self._stop_mic_test(cancelled=True)
+            elif elapsed >= 2.5:
                 self._stop_mic_test()
 
         def _stop_mic_test(self, cancelled=False, quiet=False):

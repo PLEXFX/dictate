@@ -2484,7 +2484,7 @@ class SettingsWindow(QWidget):
         # Processing choice in Essentials above: if the GPU files were
         # skipped during installation, the GPU option there stays greyed out
         # until this explicit download finishes. That prevents a first
-        # dictation from unexpectedly starting a 1.3 GB download or
+        # dictation from unexpectedly starting a 550 MB download or
         # pretending it is already on GPU.
         self.gpu_download_btn = QPushButton("Download now")
         self.gpu_download_btn.setObjectName("secondary")
@@ -2493,7 +2493,7 @@ class SettingsWindow(QWidget):
         self.gpu_download_row = _card(
             "GPU acceleration",
             "Not downloaded yet. Dictate keeps using CPU until this finishes "
-            "— about 1.3 GB, downloaded once in the background.",
+            "— about 550 MB, downloaded once in the background.",
             self.gpu_download_btn,
         )
         self.gpu_download_desc_label = self.gpu_download_row.findChild(QLabel, "desc")
@@ -2979,7 +2979,7 @@ class SettingsWindow(QWidget):
             if self.gpu_download_desc_label is not None:
                 self.gpu_download_desc_label.setText(
                     "Not downloaded yet. Dictate keeps using CPU until this "
-                    "finishes — about 1.3 GB, downloaded once in the background."
+                    "finishes — about 550 MB, downloaded once in the background."
                 )
 
     def _update_vocabulary_button(self) -> None:

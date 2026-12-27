@@ -90,5 +90,8 @@ internal static class Native
         DwmExtendFrameIntoClientArea(hwnd, ref m);
         int noBorder = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE: suppress the Windows accent border.
         DwmSetWindowAttribute(hwnd, 34 /* DWMWA_BORDER_COLOR */, ref noBorder, sizeof(int));
+        // Windows 11 gives a rounded window its own drop shadow and a faint fill, which drew a box around the capsule.
+        int square = 1; // DWMWCP_DONOTROUND
+        DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref square, sizeof(int));
     }
 }

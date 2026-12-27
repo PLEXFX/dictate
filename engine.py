@@ -73,7 +73,9 @@ _dll_cookies: list = []
 
 
 def _register_cuda_dlls() -> None:
-    """Make the pip-installed cuBLAS and cuDNN DLLs findable.
+    """Make the pip-installed cuBLAS DLLs findable.
+
+    Only cuBLAS: CTranslate2 ships its own cudnn64_9.dll next to itself.
 
     The nvidia-* wheels drop their DLLs inside site-packages, nowhere Windows
     looks by default, so the GPU path otherwise dies with "cublas64_12.dll is
@@ -112,10 +114,9 @@ def _register_cuda_dlls() -> None:
 
     bin_dirs: list[Path] = []
     for root in spec.submodule_search_locations:
-        for pkg in ("cublas", "cudnn", "cuda_nvrtc"):
-            lib = Path(root) / pkg / "bin"
-            if lib.is_dir():
-                bin_dirs.append(lib)
+        lib = Path(root) / "cublas" / "bin"
+        if lib.is_dir():
+            bin_dirs.append(lib)
 
     # Settings can open before its optional runtime has been downloaded.
     # Leave this retryable in that state: otherwise the early probe sets the
@@ -137,9 +138,8 @@ def _register_cuda_dlls() -> None:
             + os.environ.get("PATH", "")
         )
 
-    # Dependency order matters: cublas pulls in cublasLt, and the cuDNN
-    # sub-libraries have to be present before the main cudnn module opens.
-    preload_order = ("cublasLt64_12", "cublas64_12", "cudnn64_9")
+    # Dependency order matters: cublas pulls in cublasLt.
+    preload_order = ("cublasLt64_12", "cublas64_12")
     LOAD_WITH_ALTERED_SEARCH_PATH = 0x00000008
     for lib in bin_dirs:
         for name in preload_order:
@@ -165,7 +165,7 @@ def cuda_available() -> bool:
     """True when CTranslate2 can actually see a usable CUDA device.
 
     Cached after the first probe. The first call is genuinely expensive --
-    _register_cuda_dlls() loads cuBLAS and cuDNN, then CTranslate2 initialises
+    _register_cuda_dlls() loads cuBLAS, then CTranslate2 initialises
     the CUDA driver -- and this runs on the Qt UI thread from both
     update_settings() and SettingsWindow's constructor. Probing once keeps the
     cost to the first Settings open rather than paying it again on every
@@ -206,6 +206,75 @@ def resolve_device(preference: str) -> str:
     return "cpu"
 
 
+# What a model that will not run on the GPU steps down through, heaviest first,
+# before Dictate gives up on the GPU and uses Small on the processor.
+_GPU_LADDER = ("large-v3-turbo", "medium.en", "small.en")
+_CPU_FALLBACK = "small.en"
+
+
+def _model_rank(size: str) -> int:
+    """Position in config.MODELS, which runs from lightest to heaviest."""
+    return [name for name, _note in config.MODELS].index(size)
+
+
+def _load_steps(size: str, preference: str, device: str) -> list[tuple[str, str]]:
+    """The (model, device) pairs worth trying for these settings, best first.
+
+    ``preference`` is what Settings says and ``device`` is what can be used
+    right now: asking for the GPU without its files must not put a heavy model
+    on the processor, where it takes many seconds per sentence.
+    """
+    if preference == "cpu":
+        steps = [(size, "cpu")]
+    elif device == "cuda":
+        steps = [(size, "cuda")] + [
+            (smaller, "cuda") for smaller in _GPU_LADDER
+            if _model_rank(smaller) < _model_rank(size)
+        ]
+    else:
+        steps = []
+    last = (min(size, _CPU_FALLBACK, key=_model_rank), "cpu")
+    if last not in steps:
+        steps.append(last)
+    return steps
+
+
+def compute_type_for(device: str) -> str:
+    """How the model's numbers are stored and multiplied on ``device``.
+
+    On the GPU, int8 weights with float16 maths where the card supports it
+    (GTX 16-series, RTX and newer); plain int8 on GTX 10-series and older.
+    """
+    if device != "cuda":
+        return "int8"
+    try:
+        import ctranslate2
+
+        supported = ctranslate2.get_supported_compute_types("cuda")
+    except Exception:
+        return "int8"
+    return "int8_float16" if "int8_float16" in supported else "int8"
+
+
+def _warm_up(model) -> None:
+    """Run one silent second through a freshly loaded GPU model.
+
+    CTranslate2 opens the CUDA libraries at the first real work, not at load, so
+    a broken or full GPU can look fine until the first dictation fails.
+    """
+    segments, _info = model.transcribe(
+        np.zeros(16000, dtype=np.float32),
+        language="en",
+        beam_size=1,
+        temperature=0.0,
+        vad_filter=False,
+        without_timestamps=True,
+        condition_on_previous_text=False,
+    )
+    for _segment in segments:
+        pass
+
+
 def _resolve_repo_id(size_or_id: str) -> str | None:
     """Mirror faster_whisper.utils.download_model's own repo_id resolution.
 
@@ -242,14 +311,16 @@ def _make_progress_reporter(on_bytes: Callable[[int, Optional[int]], None]):
     """
 
     class _HubProgress:
-        def __init__(self, *_args, total=None, initial=0, unit="", **_kwargs):
+        def __init__(self, *_args, total=None, initial=0, unit="", desc="", **_kwargs):
             self.total = total
             self.n = initial
-            self._unit = unit
+            # The Hub counts the same download twice: bytes off the network and
+            # bytes written. Following both made the percentage jump about.
+            self._forward = unit == "B" and desc != "Downloading bytes"
 
         def update(self, n=1):
             self.n += n or 0
-            if self._unit == "B":
+            if self._forward:
                 on_bytes(self.n, self.total)
 
         def refresh(self):
@@ -293,6 +364,30 @@ def _snapshot_has_model_bin(snapshot: object) -> bool:
 def _is_model_bin_error(exc: Exception) -> bool:
     """Whether CTranslate2 rejected the cached model weights specifically."""
     return "model.bin" in str(exc).lower()
+
+
+def _expected_bytes(hub, repo_id: str, kwargs: dict) -> int:
+    """How many bytes this download will fetch, or 0 when it can't be asked."""
+    try:
+        files = hub.snapshot_download(repo_id, dry_run=True, **kwargs)
+        return sum(int(item.file_size) for item in files if item.will_download)
+    except Exception:
+        return 0
+
+
+def _download_size(size: str) -> int:
+    """Bytes still to fetch for a model: 0 when it is already here, or unknown."""
+    repo_id = _resolve_repo_id(size)
+    if not repo_id:
+        return 0
+    try:
+        import huggingface_hub
+    except Exception:
+        return 0
+    return _expected_bytes(huggingface_hub, repo_id, {
+        "allow_patterns": _MODEL_ALLOW_PATTERNS,
+        "cache_dir": config.model_dir(),
+    })
 
 
 def _predownload_with_progress(
@@ -343,12 +438,19 @@ def _predownload_with_progress(
         kwargs = {
             "allow_patterns": _MODEL_ALLOW_PATTERNS,
             "cache_dir": config.model_dir(),
-            "tqdm_class": _make_progress_reporter(on_bytes),
         }
         if incomplete_snapshot:
             kwargs["force_download"] = True
+        expected = _expected_bytes(huggingface_hub, repo_id, kwargs)
+
+        def report(done: int, total: Optional[int]) -> None:
+            # The Hub's own total grows as it reaches each file, so measure
+            # against the size of the whole download, known before it starts.
+            on_bytes(done, expected or total)
+
         snapshot = huggingface_hub.snapshot_download(
             repo_id,
+            tqdm_class=_make_progress_reporter(report),
             **kwargs,
         )
         return str(snapshot) if _snapshot_has_model_bin(snapshot) else None
@@ -364,19 +466,37 @@ class Engine:
     model out from under an in-flight transcription.
     """
 
+    # Set when the model in memory is not the one Settings asks for.
+    fallback_note = ""
+    _fallback_for: Optional[tuple[str, str, str]] = None
+    _on_loaded = staticmethod(lambda key, note, gpu_failed: None)
+
+    # A model being downloaded ahead of use (see fetch).
+    fetch_status: Optional[tuple[str, float]] = None
+    _fetch_pending = ""
+    _fetch_thread: Optional[threading.Thread] = None
+    _standing_in = False
+    _on_fetch = staticmethod(lambda detail, progress: None)
+
     def __init__(
         self,
         settings,
         on_state: Optional[Callable[[str, str, Optional[float]], None]] = None,
         on_gpu_status: Optional[Callable[[bool, Optional[float]], None]] = None,
+        on_loaded: Optional[Callable[[tuple[str, str], str, bool], None]] = None,
+        on_fetch: Optional[Callable[[str, Optional[float]], None]] = None,
     ):
         self._settings = settings
         self._on_state = on_state or (lambda state, detail, progress=None: None)
         self._on_gpu_status = on_gpu_status or (lambda downloading, progress=None: None)
 
+        if on_loaded is not None:
+            self._on_loaded = on_loaded
+        if on_fetch is not None:
+            self._on_fetch = on_fetch
+
         self._model = None
         self._loaded_key: tuple[str, str] | None = None  # (model_size, device)
-        self._fallback_for: tuple[str, str] | None = None
         self._lock = threading.RLock()
         # First-run setup, the tray's "Load model now" action, and a talk-key
         # press can all request the same warm-up. Keep one worker per active
@@ -463,9 +583,9 @@ class Engine:
         busy, the settings are still recorded and the in-progress or next
         ensure_loaded() call notices the mismatch and reloads on its own.
         """
-        old = (self._settings.model_size, resolve_device(self._settings.device))
+        old = self._wanted()
         self._settings = settings
-        new = (settings.model_size, resolve_device(settings.device))
+        new = self._wanted()
         if old == new:
             return
         if not self._lock.acquire(blocking=False):
@@ -475,6 +595,12 @@ class Engine:
                 self._unload_locked()
         finally:
             self._lock.release()
+
+    def adopt_settings(self, settings) -> None:
+        """Take settings that describe what is already loaded, keeping the model."""
+        self._settings = settings
+        self._fallback_for = None
+        self.fallback_note = ""
 
     # --- model lifecycle ---
 
@@ -501,86 +627,201 @@ class Engine:
         except Exception as exc:
             self._set_state(ERROR, str(exc))
 
+    def _wanted(self) -> tuple[str, str, str]:
+        """(model, device asked for, device usable right now)."""
+        preference = self._settings.device
+        return (self._settings.model_size, preference, resolve_device(preference))
+
     def ensure_loaded(self):
         with self._lock:
-            wanted = (self._settings.model_size, resolve_device(self._settings.device))
+            wanted = self._wanted()
+            size, preference, device = wanted
             if self._model is not None and (
-                self._loaded_key == wanted or self._fallback_for == wanted
+                self._loaded_key == (size, device) or self._fallback_for == wanted
             ):
                 return self._model
             if self._model is not None:
                 self._unload_locked()
 
-            size, device = wanted
-            compute_type = "float16" if device == "cuda" else "int8"
-            self._set_state(LOADING, f"Preparing {_model_status_name(size, device)}")
             _register_cuda_dlls()
-            snapshot = self._download_with_progress(size, device)
-            from faster_whisper import WhisperModel
-
-            model_ref = str(snapshot) if _snapshot_has_model_bin(snapshot) else size
-
-            def load_model(model_device: str, model_compute_type: str):
-                return WhisperModel(
-                    model_ref,
-                    device=model_device,
-                    compute_type=model_compute_type,
-                    download_root=config.model_dir(),
-                )
-
-            try:
-                self._model = load_model(device, compute_type)
-            except Exception as exc:
-                if _is_model_bin_error(exc):
-                    # A nonempty but truncated/corrupt blob can pass the
-                    # filesystem check above. Repair once at the point where
-                    # CTranslate2 proves it unusable, then use the returned
-                    # snapshot path so the retry cannot select the stale one.
-                    self._set_state(
-                        LOADING,
-                        f"Repairing {config.model_display_name(size)} download",
-                    )
-                    repaired = self._download_with_progress(
-                        size, device, force_download=True
-                    )
-                    if not _snapshot_has_model_bin(repaired):
-                        raise RuntimeError(
-                            "Couldn't repair the speech model download. "
-                            "Check your connection and try again."
-                        ) from exc
-                    model_ref = str(repaired)
-                    try:
-                        self._model = load_model(device, compute_type)
-                    except Exception as repaired_exc:
-                        exc = repaired_exc
-                    else:
-                        exc = None
-
-                if exc is not None:
-                    # A GPU load can fail after detection succeeded (VRAM already
-                    # spoken for, driver mismatch). Falling back beats failing.
-                    if device != "cpu":
-                        self._set_state(
-                            LOADING,
-                            f"Preparing {config.model_display_name(size)} · CPU (GPU unavailable)",
-                        )
-                        self._model = load_model("cpu", "int8")
-                        # Keep this working fallback until a settings change,
-                        # explicit reload or idle unload allows another try.
-                        self._fallback_for = wanted
-                        device = "cpu"
-                    else:
-                        raise exc
-
-            wanted = (size, device)
-
-            self._loaded_key = wanted
-            self._last_used = time.monotonic()
-            self._set_state(
-                READY,
-                f"{_model_status_name(wanted[0], wanted[1])} ready",
-            )
+            # A big model still on its way must not hold up dictation.
+            stand_in = size == self._fetch_pending and _model_rank(size) > _model_rank(_CPU_FALLBACK)
+            steps = _load_steps(_CPU_FALLBACK if stand_in else size, preference, device)
+            self._load_first_that_works(wanted, steps, stand_in=stand_in)
             return self._model
+
+    def _load_first_that_works(
+        self, wanted, steps, *, gpu_failed: bool = False, stand_in: bool = False
+    ) -> None:
+        """Try each (model, device) in turn and keep the first that works."""
+        size, preference, _device = wanted
+        failure: Optional[BaseException] = None
+        refused = gpu_failed  # a model that was all here would not run
+        for step_size, step_device in steps:
+            self._set_state(
+                LOADING, f"Preparing {_model_status_name(step_size, step_device)}"
+            )
+            files_ready = False
+            try:
+                snapshot = self._download_with_progress(step_size, step_device)
+                files_ready = _snapshot_has_model_bin(snapshot)
+                self._model = self._load_model(step_size, step_device, snapshot)
+                break
+            except Exception as exc:
+                failure = exc
+                # A card that fails with the files in hand is the GPU's doing;
+                # without them it may only be a missing connection.
+                gpu_failed = gpu_failed or (step_device == "cuda" and files_ready)
+                refused = refused or files_ready
+                print(f"[dictate] {_model_status_name(step_size, step_device)} failed: {exc}")
+                import gc
+
+                gc.collect()
+        else:
+            raise failure
+
+        key = (step_size, step_device)
+        self._loaded_key = key
+        self._last_used = time.monotonic()
+        asked = "cpu" if preference == "cpu" else "cuda"
+        self._standing_in = stand_in
+        if key == (size, asked):
+            self._fallback_for = None
+            self.fallback_note = ""
+        else:
+            # Kept until a settings change, explicit reload or idle unload, so
+            # a busy GPU gets another try later.
+            self._fallback_for = wanted
+            where = {"cpu": "CPU", "cuda": "GPU"}
+            name = config.model_display_name(size)
+            if stand_in:
+                why = f"{name} is still downloading."
+            elif refused:
+                why = f"{name} would not run on the {where[asked]}."
+            elif failure is not None:
+                why = f"{name} could not be downloaded."
+            else:
+                why = "The GPU files are not ready."
+            self.fallback_note = (
+                f"{why} Using {config.model_display_name(step_size)} "
+                f"on the {where[step_device]} for now."
+            )
+        self._set_state(READY, f"{_model_status_name(*key)} ready")
+        self._on_loaded(key, self.fallback_note, gpu_failed)
+
+    def _load_model(self, size: str, device: str, snapshot: str | None):
+        """Load one model, repairing a damaged download once."""
+        from faster_whisper import WhisperModel
+
+        def load(model_ref: str):
+            return WhisperModel(
+                model_ref,
+                device=device,
+                compute_type=compute_type_for(device),
+                download_root=config.model_dir(),
+            )
+
+        try:
+            model = load(str(snapshot) if _snapshot_has_model_bin(snapshot) else size)
+        except Exception as exc:
+            if not _is_model_bin_error(exc):
+                raise
+            # A nonempty but truncated/corrupt blob can pass the filesystem
+            # check. Repair once, at the point where CTranslate2 proves it
+            # unusable, and load the returned snapshot path so the retry cannot
+            # select the stale one.
+            self._set_state(
+                LOADING, f"Repairing {config.model_display_name(size)} download"
+            )
+            repaired = self._download_with_progress(size, device, force_download=True)
+            if not _snapshot_has_model_bin(repaired):
+                raise RuntimeError(
+                    "Couldn't repair the speech model download. "
+                    "Check your connection and try again."
+                ) from exc
+            model = load(str(repaired))
+        if device == "cuda":
+            _warm_up(model)
+        return model
+
+    def _step_down(self) -> None:
+        """Swap a GPU model that just failed for the next one down."""
+        wanted = self._wanted()
+        failed = self._loaded_key
+        steps = _load_steps(*wanted)
+        steps = steps[steps.index(failed) + 1:] if failed in steps else steps
+        self._model = None
+        self._loaded_key = None
+        import gc
+
+        gc.collect()
+        self._load_first_that_works(wanted, steps, gpu_failed=True)
+
+    # --- downloading ahead of use ---
+
+    @property
+    def fetching(self) -> bool:
+        return self._fetch_thread is not None
+
+    def fetch(self, size: str) -> None:
+        """Download a model without loading it, with Small first so that dictation
+        can start while a bigger one is still arriving."""
+        with self._preload_guard:
+            self._fetch_pending = size
+            if self._fetch_thread is not None:
+                return  # the running download picks the new choice up next
+            self._fetch_thread = threading.Thread(target=self._run_fetch, daemon=True)
+            self._fetch_thread.start()
+
+    def _run_fetch(self) -> None:
+        while True:
+            target = self._fetch_pending
+            try:
+                self._fetch_models(target)
+            except Exception as exc:
+                print(f"[dictate] model download failed: {exc}")
+            with self._preload_guard:
+                if self._fetch_pending == target:  # nothing newer was asked for
+                    self._fetch_pending = ""
+                    self._fetch_thread = None
+                    break
+        if self.fetch_status is not None:
+            self.fetch_status = None
+            self._on_fetch("", None)
+        self._replace_stand_in()
+
+    def _fetch_models(self, target: str) -> None:
+        sizes = [target]
+        if _model_rank(target) > _model_rank(_CPU_FALLBACK):
+            sizes.insert(0, _CPU_FALLBACK)
+        parts = [_download_size(size) for size in sizes]
+        total = sum(parts)
+        done = 0
+        shown = 0.0
+        last_emit = time.monotonic()
+        for size, part in zip(sizes, parts):
+            def on_bytes(n: int, _total: Optional[int], base: int = done, part: int = part) -> None:
+                nonlocal shown, last_emit
+                if not total:
+                    return
+                frac = min(1.0, (base + min(n, part)) / total)
+                now = time.monotonic()
+                if frac <= shown or (frac < 1.0 and frac - shown < 0.01 and now - last_emit < 0.1):
+                    return
+                shown, last_emit = frac, now
+                self.fetch_status = (f"Downloading speech model · {int(frac * 100)}%", frac)
+                self._on_fetch(*self.fetch_status)
+
+            _predownload_with_progress(size, on_bytes)
+            done += part
+
+    def _replace_stand_in(self) -> None:
+        """Swap Small for the model that was asked for, now that it has arrived."""
+        with self._lock:
+            if self._model is None or not self._standing_in:
+                return
+            self._unload_locked()
+        self.preload()
 
     def start_gpu_download(self) -> bool:
         """Public, explicit trigger for Settings' own "Download now" button --
@@ -724,6 +965,8 @@ class Engine:
             if not total:
                 return
             frac = min(1.0, n / total)
+            if frac <= last_frac:
+                return
             now = time.monotonic()
             # Throttled so a fast connection's flood of callbacks doesn't
             # flood the UI thread with state changes.
@@ -825,11 +1068,24 @@ class Engine:
         with self._lock:
             model = self.ensure_loaded()
             self._set_state(TRANSCRIBING, "")
-            try:
-                segments, _info = model.transcribe(
+            def run(active) -> str:
+                segments, _info = active.transcribe(
                     audio, **self._transcription_options()
                 )
-                text = "".join(seg.text for seg in segments).strip()
+                return "".join(seg.text for seg in segments).strip()
+
+            try:
+                try:
+                    text = run(model)
+                except Exception as exc:
+                    if not self._loaded_key or self._loaded_key[1] != "cuda":
+                        raise
+                    # A game or another app can take the GPU between
+                    # dictations. Finish this one a step lower.
+                    print(f"[dictate] transcription failed on the GPU: {exc}")
+                    self._step_down()
+                    text = run(self._model)
+                    self._set_state(TRANSCRIBING, "")
             finally:
                 self._last_used = time.monotonic()
                 if self._model is not None:

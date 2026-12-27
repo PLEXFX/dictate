@@ -23,6 +23,7 @@ public sealed partial class DictationPage : Page
         {
             App.Link.StatusChanged -= ApplyStatus; App.Link.StatusChanged += ApplyStatus;
             App.Link.SettingsChanged -= Load; App.Link.SettingsChanged += Load; // the engine refused or changed part of a save
+            Load(); // the engine may have changed something before this page started listening
             TestMicButton.Visibility = App.NativeHost ? Visibility.Visible : Visibility.Collapsed; ApplyStatus();
         };
         Unloaded += (_, _) => { App.Link.StatusChanged -= ApplyStatus; App.Link.SettingsChanged -= Load; _micCheck?.Cancel(); };
@@ -110,7 +111,8 @@ public sealed partial class DictationPage : Page
     private void UpdateModelText()
     {
         var summary = Settings.Models.FirstOrDefault(m => m.Id == S.ModelSize).Summary;
-        ModelRow.Description = summary ?? "Which speech model to use.";
+        var note = App.Link.Status.ModelNote;
+        ModelRow.Description = note.Length > 0 ? note : summary ?? "Which speech model to use.";
     }
 
     private void UpdateDeviceText()
@@ -137,6 +139,15 @@ public sealed partial class DictationPage : Page
         ToolTipService.SetToolTip(gpuItem, gpuSelectable ? null
             : st.HasCuda ? "Set up GPU acceleration first to use this option." : "No supported NVIDIA GPU was found on this PC.");
         UpdateDeviceText();
+
+        bool loading = _loading;
+        _loading = true;
+        WelcomePanel.MarkRecommended(ModelBox, S.Device == "cuda" ? st.RecommendedCuda : st.RecommendedCpu);
+        _loading = loading;
+        UpdateModelText();
+
+        GpuOfferBar.Visibility = st.GpuOffer ? Visibility.Visible : Visibility.Collapsed;
+        GpuOfferBar.IsOpen = st.GpuOffer;
 
         bool busy = st.ModelBusy && st.ModelProgress != null;
         ModelDownloadRow.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
@@ -169,7 +180,7 @@ public sealed partial class DictationPage : Page
             else
             {
                 GpuButton.Content = "Download now";
-                GpuRow.Description = "Not downloaded yet. Dictate keeps using CPU until this finishes. About 1.3 GB, downloaded once in the background.";
+                GpuRow.Description = "Not downloaded yet. Dictate keeps using CPU until this finishes. About 550 MB, downloaded once in the background.";
             }
         }
         GpuGroup.Refresh();
@@ -190,16 +201,24 @@ public sealed partial class DictationPage : Page
         MicTestStatus.Visibility = Visibility.Visible;
         MicTestStatus.Text = "Speak for a moment. No audio is saved.";
         MicTestLevel.Visibility = Visibility.Visible;
-        MicTestLevel.Value = 0;
+        MicTestLevel.Reset();
+        bool tooLoud = false;
         TestMicButton.IsEnabled = false;
         MicBox.IsEnabled = false;
         try
         {
             double peak = await link.TestMicrophoneAsync((MicBox.SelectedValue as string) ?? (S.InputDevice ?? ""),
-                level => { if (!check.IsCancellationRequested) MicTestLevel.Value = Math.Min(100, level * 100); },
+                level =>
+                {
+                    if (check.IsCancellationRequested) return;
+                    MicTestLevel.SetPeak(level);
+                    if (level >= 0.5) tooLoud = true; // the meter's red zone starts at -6 dB
+                },
                 check.Token);
             if (!check.IsCancellationRequested)
-                MicTestStatus.Text = peak >= .032 ? "Microphone picked up sound." : "No sound detected. Check the input or mute switch.";
+                MicTestStatus.Text = peak < .032 ? "No sound detected. Check the input or mute switch."
+                    : tooLoud ? "Microphone picked up sound, but it was too loud. Move back or turn it down."
+                    : "Microphone picked up sound.";
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -256,5 +275,15 @@ public sealed partial class DictationPage : Page
     }
 
     private void OnGpuClick(object sender, RoutedEventArgs e) => App.Link.StartGpuDownload();
+    private void OnSwitchToGpu(object sender, RoutedEventArgs e) => AnswerOffer(true);
+    private void OnKeepCpu(InfoBar sender, object args) => AnswerOffer(false);
+
+    private void AnswerOffer(bool switchToGpu)
+    {
+        GpuOfferBar.IsOpen = false;
+        GpuOfferBar.Visibility = Visibility.Collapsed;
+        App.Link.Status.GpuOffer = false;
+        App.Link.AnswerGpuOffer(switchToGpu);
+    }
     private void OnOpenModels(object sender, RoutedEventArgs e) => App.Link.OpenModelFolder();
 }

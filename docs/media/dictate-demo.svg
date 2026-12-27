@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 430" font-family="'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif">
+<style>
+.w{transform-box:fill-box;transform-origin:center;animation:w .9s ease-in-out infinite alternate}
+@keyframes w{from{transform:scaleY(.45)}to{transform:scaleY(1)}}
+.rec{animation:rec 8s linear infinite}@keyframes rec{0%,9%{opacity:0}11%,53%{opacity:1}55%,100%{opacity:0}}
+.done{animation:done 8s linear infinite}@keyframes done{0%,56%{opacity:0}58%,92%{opacity:1}94%,100%{opacity:0}}
+.txt{animation:txt 8s linear infinite}@keyframes txt{0%,56%{opacity:0}57%,96%{opacity:1}98%,100%{opacity:0}}
+.car{animation:car 8s linear infinite}@keyframes car{0%,56%{transform:none}57%,97%{transform:translateX(452px)}98%,100%{transform:none}}
+.key{animation:key 8s linear infinite}@keyframes key{0%,8%{transform:none}10%,53%{transform:translateY(4px)}55%,100%{transform:none}}
+.c1{animation:c1 8s linear infinite}@keyframes c1{0%,54%{opacity:1}55%,98%{opacity:0}99%,100%{opacity:1}}
+.c2{animation:c2 8s linear infinite}@keyframes c2{0%,54%{opacity:0}55%,98%{opacity:1}99%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.rec,.c1{opacity:0}.car{transform:translateX(452px)}}
+</style>
+<rect width="880" height="430" rx="8" fill="#17191d"/>
+<rect x="40" y="32" width="800" height="244" rx="8" fill="#26282c" stroke="#3a3d43"/>
+<path d="M41 72h798v203a0 0 0 0 1 0 0h-798z" fill="#1f2124"/>
+<text x="62" y="58" font-size="15" fill="#d5d7db">Notes</text>
+<path d="M752 52h11M785 46h10v10h-10zM816 46l10 10m0-10l-10 10" stroke="#a5a8ae" fill="none"/>
+<text class="txt" x="68" y="126" font-size="21" fill="#f1f2f4" textLength="448" lengthAdjust="spacingAndGlyphs">Send the preview to the team on Friday morning.</text>
+<rect class="car" x="68" y="106" width="2" height="26" fill="#f1f2f4"/>
+<g class="rec"><rect x="332" y="210" width="216" height="44" rx="22" fill="#121315" stroke="#4a4038"/><rect class="w" style="animation-delay:-0.00s" x="352" y="230" width="4" height="4" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.13s" x="361" y="229.5" width="4" height="5" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.26s" x="370" y="228.5" width="4" height="7" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.39s" x="379" y="227" width="4" height="10" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.52s" x="388" y="225" width="4" height="14" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.65s" x="397" y="223" width="4" height="18" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.78s" x="406" y="226" width="4" height="12" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.01s" x="415" y="219" width="4" height="26" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.14s" x="424" y="224" width="4" height="16" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.27s" x="433" y="215" width="4" height="34" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.40s" x="442" y="218" width="4" height="28" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.53s" x="451" y="222" width="4" height="20" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.66s" x="460" y="217" width="4" height="30" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.79s" x="469" y="225" width="4" height="14" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.02s" x="478" y="220" width="4" height="24" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.15s" x="487" y="226" width="4" height="12" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.28s" x="496" y="224" width="4" height="16" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.41s" x="505" y="228" width="4" height="8" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.54s" x="514" y="229" width="4" height="6" rx="2" fill="#ff9d42"/><rect class="w" style="animation-delay:-0.67s" x="523" y="230" width="4" height="4" rx="2" fill="#ff9d42"/></g>
+<g class="done"><rect x="372" y="210" width="136" height="44" rx="22" fill="#121315" stroke="#3a4a38"/><circle cx="398" cy="232" r="9" fill="none" stroke="#6ccb5f" stroke-width="2"/><path d="M394 232l3 3 5-6" fill="none" stroke="#6ccb5f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="416" y="238" font-size="16" font-weight="600" fill="#f1f2f4">Inserted</text></g>
+<g transform="translate(40 316)"><rect y="4" width="76" height="66" rx="8" fill="#0f1012"/><g class="key"><rect width="76" height="62" rx="8" fill="#33363c" stroke="#50545c"/><text x="38" y="39" text-anchor="middle" font-size="21" font-weight="600" fill="#f1f2f4">F9</text></g></g>
+<g class="c1"><text x="140" y="344" font-size="24" font-weight="600" fill="#f1f2f4">Hold F9 and talk</text><text x="140" y="372" font-size="16" fill="#a5a8ae">The bar moves with your voice, so you know it hears you.</text></g>
+<g class="c2"><text x="140" y="344" font-size="24" font-weight="600" fill="#f1f2f4">Let go</text><text x="140" y="372" font-size="16" fill="#a5a8ae">Your words go in where the cursor is.</text></g>
+</svg>

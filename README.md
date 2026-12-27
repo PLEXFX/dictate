@@ -1,61 +1,111 @@
-# Dictate
+<div align="center">
 
-**Hold F9, speak, release.** Dictate puts your words into the Windows app you already have open. Your voice is transcribed on your PC, with no account or cloud transcription service.
+<img src="docs/media/dictate-icon.png" alt="Dictate icon" width="112" height="112">
 
-**[Download Dictate for Windows](https://github.com/PLEXFX/dictate/releases/download/v1.7.0-beta1/Dictate-Setup-1.7.0-beta1.exe)** · [1.7.0 beta 1 release notes](https://github.com/PLEXFX/dictate/releases/tag/v1.7.0-beta1) · [All releases](https://github.com/PLEXFX/dictate/releases)
+<h1>Dictate</h1>
 
-Windows 11 · x64 installer · 322 MB
+<h3>Hold a key, speak, release.<br>Your words land in the app you're already using.</h3>
 
-![Dictate illustrated demo: click in Notepad, hold F9 while the orange waveform moves, then release to insert “Send the preview to the team on Friday morning.” The bar confirms “Inserted.”](docs/media/hold-speak-release.gif)
+[![Newest release](https://img.shields.io/github/v/release/PLEXFX/dictate?include_prereleases&label=release&color=ff9d42)](https://github.com/PLEXFX/dictate/releases) [![Windows 11 x64](https://img.shields.io/badge/Windows-11%20x64-59636e)](#download) [![License: MIT](https://img.shields.io/badge/license-MIT-59636e)](LICENSE)
 
-*Illustrations recreate the released Windows interface with sample data. They are not screenshots or recordings.*
+[Download](#download) · [How to use it](#how-to-use-it) · [Speech models](#speech-models) · [Privacy](#privacy) · [Help](#help)
 
-## What's new in 1.7.0 beta 1
+</div>
 
-- A redesigned welcome screen with live microphone level, hardware-based speech model recommendations, and download progress.
-- Smaller GPU runtime (about 550 MB), reduced graphics memory usage, and automatic lighter-model fallback.
-- Smoother motion and clearer activity bar.
+![Illustrated demo: F9 is held while speaking and the bar moves. On release, the sentence appears in a note and the bar says Inserted.](docs/media/dictate-demo.svg)
 
-## Get started
+**Dictate is free voice typing for Windows that runs on your own PC.** There's no account, no word limit, and your voice is never sent to a transcription service.
 
-1. Download **Dictate-Setup-1.7.0-beta1.exe** from the [official release](https://github.com/PLEXFX/dictate/releases/tag/v1.7.0-beta1), then open **Dictate** from Start. You don't need to install Python.
-2. Choose your microphone during setup. Let the speech model finish downloading if prompted.
-3. Click where the words should go. Hold **F9** while you speak, then release to insert the text.
+## Download
 
-The beta installer is unsigned, so Windows may warn about an unrecognized publisher. Only use the installer from this repository's Releases page.
+<!-- release:start -->
 
-## Know when Dictate is listening
+| System | Version | File | Size |
+| --- | --- | --- | --- |
+| Windows 11, 64-bit | 1.7.0 beta 1 | [Dictate-Setup-1.7.0-beta1.exe](https://github.com/PLEXFX/dictate/releases/download/v1.7.0-beta1/Dictate-Setup-1.7.0-beta1.exe) | 322 MB |
 
-The activity bar appears above the taskbar on the display where you start. The waveform responds as you speak; the green **Inserted** message confirms when the text lands.
+Released December 27, 2026. [See what's new in Dictate 1.7.0 beta 1](https://github.com/PLEXFX/dictate/releases/tag/v1.7.0-beta1) or browse [all releases](https://github.com/PLEXFX/dictate/releases).
 
-![Three illustrated Dictate activity bar states: orange waveform while recording, an orange padlock and waveform during hands-free recording, and a green check with Inserted after dictation.](docs/media/activity-bar-states.png)
+<!-- release:end -->
 
-| To… | Do this |
+Run the installer, open **Dictate** from Start, and pick your microphone. The speech model downloads the first time.
+
+> [!NOTE]
+> This is a beta and the installer isn't signed yet, so Windows may warn about an unknown publisher. Only download it from this repository.
+
+## How to use it
+
+| To do this | Press |
 | --- | --- |
-| Talk while holding a key | Hold **F9**, then release to insert. |
-| Talk hands-free | With **Tap to keep recording** enabled, tap **F9** to start or finish. Press **Esc** to cancel. |
-| Open Settings | Click the Dictate tray icon or press **Ctrl + Alt + D**. |
+| Dictate | Hold <kbd>F9</kbd>, speak, release |
+| Dictate hands-free | Tap <kbd>F9</kbd> to start, tap again to finish |
+| Cancel a hands-free recording | <kbd>Esc</kbd> |
+| Open Settings | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>D</kbd> |
 
-## Check the mic and make it yours
+You can change the talk key in Settings. Add names and unusual words under **Words I use** so Dictate recognizes them.
 
-Open **Settings → Dictation → Test microphone** to see the input level before you start. You can change the talk key, add names under **Words I use**, or turn on **Lower other audio** so speakers don't bleed into the microphone.
+### What the bar is telling you
 
-![Illustrated Dictation settings: Windows default microphone selected, Test microphone button, and live input level with the message “Speak for a moment. No audio is saved.”](docs/media/microphone-test.png)
+| Bar | Meaning |
+| --- | --- |
+| <img src="docs/media/bar-listening.svg" alt="Orange waveform" width="220"> | **Listening.** Release the key to finish. |
+| <img src="docs/media/bar-hands-free.svg" alt="Padlock and orange waveform" width="220"> | **Hands-free.** Keep talking, then tap to finish. |
+| <img src="docs/media/bar-inserted.svg" alt="Green check, Inserted" width="220"> | **Done.** The text is in your app. |
 
-[See the full Dictation settings](docs/media/dictation-settings.png) · [Watch the settings tour](docs/media/settings-navigation.gif)
+## Speech models
 
-## Updates on your terms
+Dictate picks one for your PC during setup. You can switch at any time.
 
-New installs use **Automatic**. Dictate checks GitHub at startup and every four hours while running, then downloads verified updates in the background. Compatible updates install when you quit, or when Windows has been idle for at least ten minutes and Dictate is not busy. An idle update quietly brings back the tray icon. Use **Settings → Updates** to switch to Download only, Manual, or Off.
+| Model | Memory | Good for | Picked for you when |
+| --- | --- | --- | --- |
+| Tiny | ~150 MB | Speed over accuracy | |
+| Base | ~250 MB | Older PCs | |
+| **Small** | ~600 MB | Everyday dictation | No NVIDIA card, or one with 3 GB or less |
+| Medium | ~1.8 GB | Difficult audio | NVIDIA card with 4 GB or more |
+| **Large v3 Turbo** | ~1.9 GB | Best accuracy | NVIDIA card with 8 GB or more |
 
-[See the Updates page](docs/media/update-settings.png) · [1.7 release notes](https://github.com/PLEXFX/dictate/releases/tag/v1.7.0-beta1) · [Changelog](CHANGELOG.md)
+## Privacy
 
-## System requirements and privacy
+| Stays on your PC | Uses the internet |
+| --- | --- |
+| Your voice | Downloading a speech model |
+| The text you dictate | Downloading optional NVIDIA files |
+| Your settings and word list | Checking GitHub for updates |
 
-- **Windows 11 and a microphone.** Dictate can run on the CPU. Compatible NVIDIA graphics can use optional GPU acceleration.
-- **Audio and text don't leave the PC for transcription.** Dictate doesn't save recordings or keep a transcript history. It briefly uses the Windows clipboard to paste and tries to restore its previous contents.
-- **Downloads are separate.** The installer, speech models, optional GPU components, and update checks may use the internet. See the [privacy statement](PRIVACY.md).
+Dictate doesn't save recordings or keep a transcript. It uses the clipboard for a moment to paste, then tries to put back the text you had copied. [Read the full privacy statement](PRIVACY.md).
 
-## Project links
+## Help
 
-[Report a bug](https://github.com/PLEXFX/dictate/issues) · [Contribute](CONTRIBUTING.md) · [Build from source](installer/BUILD.md) · [Privately report a security issue](SECURITY.md) · [MIT License](LICENSE)
+<details>
+<summary>Do I need a graphics card?</summary>
+
+No. Without one, Dictate runs on the processor. A supported NVIDIA card makes the larger models practical.
+
+</details>
+
+<details>
+<summary>Is it hearing me?</summary>
+
+Open **Settings > Dictation > Test microphone** and speak. The level should move. The test doesn't save audio.
+
+</details>
+
+<details>
+<summary>How do updates work?</summary>
+
+New installs download and verify updates in the background, then install them when you quit or when the PC has been idle for ten minutes. Change this in **Settings > Updates** to Download only, Manual or Off.
+
+</details>
+
+<details>
+<summary>Something isn't working</summary>
+
+[Report a bug](https://github.com/PLEXFX/dictate/issues/new/choose) with your Dictate and Windows versions. Please leave out anything private you dictated.
+
+</details>
+
+## For developers
+
+[Build from source](installer/BUILD.md) · [Contribute](CONTRIBUTING.md) · [Report a security issue](SECURITY.md) · [Changelog](CHANGELOG.md)
+
+Speech recognition uses Whisper through [faster-whisper](https://github.com/SYSTRAN/faster-whisper). Dictate is available under the [MIT License](LICENSE).
